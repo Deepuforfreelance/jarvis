@@ -20,7 +20,7 @@ class Phone:
     def __init__(self, nova, is_locked, one_job=None):
         self.nova, self.is_locked, self.last, self.task = nova, is_locked, [], ""
         self.id, self.ctx, self.told, self.done, self.gone, self.ended = None, "", "", None, 0, {}
-        self.shot = self.soon = 0
+        self.shot = self.soon = 0; self.waits = {}  # requests from the phone that wait until the work before them is done
         try:
             with open(FILE, encoding="utf8") as f: self.where = json.load(f)
         except (OSError, ValueError): return
@@ -64,12 +64,18 @@ class Phone:
             age = time.time() - (x.get("sentAt") or 0) / 1000
             words = " ".join((x.get("title") or "").split())[:1000]
             if id in self.ended: self.reply(id, "done", **self.ended[id])  # the phone wrote over the answer: give it again
-            elif x["st"] == "work": self.reply(id, "done", say="Jarvis was started again in the middle of this. Please ask again.")
-            elif age > FRESH: self.reply(id, "done", say="Your computer was off or offline when you sent this, so I did not do it. Send it again if you still want it.")
+            elif x["st"] == "work" and id not in self.waits: self.reply(id, "done", say="Jarvis was started again in the middle of this. Please ask again.")
+            elif age > FRESH and id not in self.waits: self.reply(id, "done", say="Your computer was off or offline when you sent this, so I did not do it. Send it again if you still want it.")
             elif MODE.match(words): m = "on" if MODE.match(words)[1] else "off"; is_on = n.far_mode(m == "on"); note(f"{words} -> {is_on}"); self.reply(id, "done", say="I am active on your laptop now." if is_on else "I am resting. You can still ask me from here." if m == "off" else "I could not turn the microphone on. Open Set up hearing on the laptop.")
             elif self.is_locked(): note(f"{words} -> the computer is locked"); self.reply(id, "done", say="Your computer is locked. Unlock it, then ask me again.")
-            elif self.id or n.is_working: self.reply(id, "done", say="I am busy with something else. Stop that first, or wait for it.")
+            elif c.get("stop") and id in self.waits: self.waits.pop(id); self.reply(id, "done", say="Stopped.")
+            elif self.id or n.is_working:  # more, while it works: into the work itself, or next in line
+                if id in self.waits: continue
+                if words and not c.get("chat") and n.add_far(words): note(f"{words} -> added to the work"); self.ended[id] = {"say": "Added to what I am doing.", "added": 1}; self.reply(id, "done", **self.ended[id])
+                elif len(self.waits) < 5: self.waits[id] = 1; note(f"{words} -> waits"); self.reply(id, "work", steps=[])
+                else: self.reply(id, "done", say="Five things are waiting already. Send this again when one is done.")
             elif words:
+                self.waits.pop(id, None)
                 self.last, self.task, self.shot = [], "", 0; self.id, self.ctx, self.told, self.done, self.gone = id, "", "", None, 0
                 self.reply(id, "work", steps=[]); threading.Thread(target=self.do, args=(id, words), daemon=True).start()
         if not self.id: return
@@ -78,7 +84,9 @@ class Phone:
             if x.get("ctx") != self.ctx:  # the phone wrote its whole record again, so what was told may be gone
                 self.ctx, self.told = x.get("ctx"), ""
                 a = c.get("ans") if isinstance(c.get("ans"), dict) else {}
-                if c.get("stop") and self.done is None: n.stop()
+                if c.get("stop") and self.done is None:
+                    n.stop()
+                    for w in list(self.waits): self.waits.pop(w); self.ended[w] = {"say": "Stopped, so I did not start this."}; self.reply(w, "done", **self.ended[w])
                 elif n.asking and a.get("q") == self.name(n.asking) and a.get("a") in ("yes", "no"): n.answer(a["a"])
         else:
             self.gone += 1

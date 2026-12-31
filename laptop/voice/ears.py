@@ -42,6 +42,7 @@ class Keys:
     is_off = is_spent = False
     def __init__(self, combo):
         self.combo, self.capturing, self.down, self.fired, self.seen = combo, False, {}, 0.0, []
+        self.waits = 0.0  # held, and it is not yet sure that no third key follows
         threading.Thread(target=self.run, daemon=True).start()
     def run(self):
         u, k = C.WinDLL("user32"), C.WinDLL("kernel32")
@@ -101,21 +102,24 @@ class Keys:
         (Windows + Shift + S takes a picture of the screen) means that it was not for her."""
         if not is_down:
             self.down.pop(vk, None)
-            if self.fired and vk in self.combo: todo.put(("release", now - self.fired)); self.fired = 0.0
+            if self.fired and vk in self.combo: self.due(now, True); todo.put(("release", now - self.fired)); self.fired = 0.0
             if not any(v in self.down for v in self.combo): self.is_spent = False
             return False
         again = vk in self.down
         self.down.setdefault(vk, now)
         if vk not in self.combo:
+            if self.waits: self.waits = self.fired = 0.0  # a picture of the screen, or a window moved: nothing ever opened
             if self.fired: todo.put(("cancel", now)); self.fired = 0.0
             self.is_spent = any(u.GetAsyncKeyState(v) & 0x8000 for v in self.combo)
         elif not (again or self.fired or self.is_spent):
             def is_held(v): return v == vk or v in self.down and u.GetAsyncKeyState(v) & 0x8000
             if all(is_held(v) for v in self.combo) and not any(is_held(v) for v in self.down if v not in self.combo):
-                self.fired = now
+                self.fired = self.waits = now
                 u.keybd_event(0xE8, 0, 0, 0); u.keybd_event(0xE8, 0, 2, 0)
-                todo.put(("press", now))
         return False
+    def due(self, now, is_let_go=False):
+        """Windows + Shift is also the start of other shortcuts, so it counts once it was held a moment, or let go with no other key."""
+        if self.waits and (is_let_go or now - self.waits >= 0.4): self.waits = 0.0; todo.put(("press", now))
 
 def orders():
     for raw in sys.stdin:
@@ -261,7 +265,7 @@ def own():
             what = todo.get(timeout=0.1)
         except queue.Empty:
             what = None
-        now = time.time()
+        now = time.time(); keys.due(now)
         if k.WaitForSingleObject(bell, 0) == 0:
             keys.is_off = True
             hearing.leave()  # first, since the next one uses the same Chrome folder

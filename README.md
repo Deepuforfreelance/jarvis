@@ -16,25 +16,36 @@ Click the picture to watch the launch film (1 min 40 s, with sound).
 - Stays awake until you say "Jarvis, take rest".
 - Understands whispers and slow speech, and tidies up what it heard before it acts.
 - Learns the words you use often.
+- Lets you write as well: press Ctrl + Alt + J, or click the icon.
 
 **It works on your laptop**
 
 - Opens apps, clicks and types for you, one step at a time.
-- Shows every step live in a panel at the side of the screen.
+- Shows every step live in a slim bar at the edge of the screen, which moves away when Jarvis needs that spot.
+- Takes more words while it works. Say or write them, and they join the job.
 - Asks "Yes or No" before it sends or deletes anything.
 - Works with WhatsApp and Gmail, reads your screen, and can watch and hear your videos.
 - Runs your own routines from one phrase, such as "Good morning".
+- Sets reminders and timers, and does the last job once more when you say "do that again".
+
+**It remembers**
+
+- Keeps what you ask it to remember, and forgets it when you say so. Right-click the icon to see or change the list.
+- Knows what it did for you before, and reads your earlier Claude chats when they help.
+- Everything it remembers is kept in files on your laptop. What fits a request goes to Claude with it. Passwords are left out.
 
 **It works with Claude**
 
 - Explains Claude's answers out loud, with pictures and subtitles, in every chat.
 - Chat mode sends what you say to your Claude chat. Task mode gets things done on the laptop.
-- Finds what you decided in past chats, and picks the right skill for a job.
+- Picks the right skill for a job.
 
 **It comes with you**
 
 - Has its own app on your phone, with its own icon and suggested chats.
 - Takes tasks from anywhere, and can be woken or put to rest from the phone.
+- Minimise the work and do something else: a small bar follows it, and one tap goes back.
+- Keeps your earlier requests, each with a "Do it again" button.
 - Shows the work live, sends a screenshot of the laptop, and tells you what is new in your other apps.
 - Sends an alert when a job is done or needs your answer.
 - Lets you look through your laptop's camera from the one phone you paired.

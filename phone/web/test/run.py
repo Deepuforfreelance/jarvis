@@ -4,7 +4,7 @@ T = pathlib.Path(__file__).resolve().parent; W = T.parent; bad = []; sys.stdout.
 def run(name, cmd, secs, must, env=None):
     try: p = subprocess.run(cmd, cwd=W, capture_output=True, text=True, encoding='utf8', timeout=secs, env=env); out = p.stdout + p.stderr; code = p.returncode
     except subprocess.TimeoutExpired as e: out, code = str(e.stdout or ''), 'took too long'
-    fail = code != 0 or 'FAIL' in out or must not in out
+    fail = code != 0 or 'FAIL' in out or 'STOPPED' in out or must not in out
     print(('FAILED ' if fail else 'passed ') + name + (f' ({out.count("ok  ")} checks)' if 'ok  ' in out else ''))
     if fail: bad.append(name); print(out[-2500:], code)
 for f in [*W.glob('*.js'), W / 'api/push.js', W.parent / 'setup.mjs']:
@@ -23,6 +23,6 @@ def side(port, jobs):
 page = 'all Jarvis checks passed'
 with concurrent.futures.ThreadPoolExecutor(2) as pool:
     a = pool.submit(side, 4798, [('the page, 375 wide', ['test/jarvis.js', '375'], 160, page)])
-    b = pool.submit(side, 4799, [('who can read what', ['test/rules.js'], 40, 'all rules hold'), ('the app', ['test/app.js'], 90, 'all Jarvis app checks passed'), ('the page, 326 wide', ['test/jarvis.js', '326'], 160, page)])
+    b = pool.submit(side, 4799, [('who can read what', ['test/rules.js'], 40, 'all rules hold'), ('the app', ['test/app.js'], 90, 'all Jarvis app checks passed'), ('every screen, and using it while it works', ['test/look.js', '4799', '9391', 'own', '360x640'], 90, 'errors []'), ('the page, 326 wide', ['test/jarvis.js', '326'], 160, page)])
     a.result(); b.result()
 print('ALL PASSED' if not bad else 'FAILED: ' + ', '.join(bad)); sys.exit(1 if bad else 0)

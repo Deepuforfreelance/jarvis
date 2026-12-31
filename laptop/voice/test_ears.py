@@ -7,10 +7,10 @@ class U:
     def GetAsyncKeyState(s, v): return 0x8000 if v in s.k.down else 0
     def keybd_event(s, *a): pass
 def make(combo):
-    k = e["Keys"].__new__(e["Keys"]); k.combo, k.capturing, k.down, k.fired, k.seen = combo, False, {}, 0.0, []; return k, U(k)
+    k = e["Keys"].__new__(e["Keys"]); k.combo, k.capturing, k.down, k.fired, k.seen = combo, False, {}, 0.0, []; k.waits = 0.0; return k, U(k)
 def play(k, u, steps):
     out = []
-    for gap, vk, down in steps: clock[0] += gap; out.append(k.key(u, vk, down))
+    for gap, vk, down in steps: clock[0] += gap; k.due(clock[0]); out.append(k.key(u, vk, down))
     return out
 def events():
     got = []
@@ -26,7 +26,8 @@ k, u = make([S, Cc]); k.capturing = True; assert all(play(k, u, [(0, 0x12, 1), (
 Win, Sh = 0x5B, 0x10
 k, u = make([Win, Sh]); assert not any(play(k, u, [(0, Win, 1), (.1, Sh, 1), (.4, Sh, 1), (1, Sh, 0), (.1, Win, 0)])) and events() == ["press", "release"]
 k, u = make([Win, Sh]); play(k, u, [(0, Sh, 1), (.1, Win, 1), (1, Win, 0), (.1, Sh, 0)]); assert events() == ["press", "release"]  # either one first
-k, u = make([Win, Sh]); play(k, u, [(0, Win, 1), (.1, Sh, 1), (.1, 0x53, 1), (.1, 0x53, 0), (.1, Sh, 0), (.1, Sh, 1), (.1, Sh, 0), (.1, Win, 0)]); assert events() == ["press", "cancel"]  # a picture of the screen
+k, u = make([Win, Sh]); play(k, u, [(0, Win, 1), (.1, Sh, 1), (.1, 0x53, 1), (.1, 0x53, 0), (.1, Sh, 0), (.1, Sh, 1), (.1, Sh, 0), (.1, Win, 0)]); assert events() == []  # a picture of the screen: nothing opens
+k, u = make([Win, Sh]); play(k, u, [(0, Win, 1), (.1, Sh, 1), (.6, 0x53, 1), (.1, 0x53, 0), (.1, Sh, 0), (.1, Win, 0)]); assert events() == ["press", "cancel"]  # the same, slowly
 k, u = make([Win, Sh]); play(k, u, [(0, Sh, 1), (.1, 0x41, 1), (.1, 0x41, 0), (.1, Sh, 0), (.1, Win, 1), (.1, 0x45, 1), (.1, 0x45, 0), (.1, Win, 0), (0, 0x11, 1), (0, Win, 1), (0, Sh, 1)]); assert events() == []  # typing, Windows + E, Ctrl too
 f = e["refuse"]; assert not f([Win, Sh]); assert f([0x41]) and f([0x11, 0x43]) and f([0x10, 0x41]) and not f([S, Cc]) and not f([0x77]) and not f([0x12, 0x4E])
 assert e["label"]([S, Cc]) == "Space + C" and e["label"]([0x11, 0x5B, 0x77]) == "Ctrl + Windows + F8"

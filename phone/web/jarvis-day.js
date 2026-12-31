@@ -13,12 +13,13 @@ function core(x, y, r, st, t, part) {
   const loud = st === 'hear' || st === 'done' ? Math.min(1, level * 1.6) : busy ? .16 : .05;
   for (let i = 0; i < 72; i++) { const v = Math.abs(Math.sin(i * .61 + t * 5) * Math.sin(i * .23 - t * 3.1)) * loud, d = i * Math.PI / 36, a = r * .775, b = r * (.8 + .13 * v); line(x + Math.cos(d) * a, y + Math.sin(d) * a, x + Math.cos(d) * b, y + Math.sin(d) * b, 1.7 * z, `rgba(${v > .35 ? '255,255,255' : ICE},${(90 + 165 * Math.min(1, v * 2)) / 255})`); }
   if (part !== null || busy) { const s = part !== null ? -90 : spin * 45 % 360, w = part !== null ? Math.max(8, 360 * part) : 70, d = (s + w) * R; arc(x, y, r * .94, s, w, 3.4 * z, AMBER); disc(x + Math.cos(d) * r * .94, y + Math.sin(d) * r * .94, (3.4 + .7 * Math.sin(t * 5)) * z, '#fff'); }
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.font = `700 ${r * .205}px ${F}`; g.fillText('Jarvis', x, y - r * .09); g.fillStyle = AMBER; g.font = `500 ${r * .125}px ${F}`; g.fillText({ hear:'Listening', work:'Working', ask:'Waiting', done:'Ready' }[st] || '', x, y + r * .125);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.font = `700 ${Math.max(r * .205, 17)}px ${F}`; g.fillText('Jarvis', x, y - Math.max(r * .09, 9)); g.fillStyle = AMBER; g.font = `500 ${Math.max(r * .125, 13)}px ${F}`; g.fillText({ hear:'Listening', work:'Working', ask:'Waiting', done:'Ready' }[st] || '', x, y + Math.max(r * .125, 10));
 }
 function draw(t, N) {
   const k = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth; if (!w) return; if (cv.width !== Math.round(w * k)) cv.width = cv.height = Math.round(w * k); g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, w);
   const step = was ? Math.min(.1, t - was) : 0; was = t; rate += ((N.st === 'work' || N.st === 'ask' ? 2.2 : 1) - rate) * Math.min(1, step * 4); spin += step * rate;
   const l = calm.matches ? .1 : N.level ?? .05; level += (l - level) * .28; shown = N.part == null ? null : shown === null ? N.part : shown + (N.part - shown) * .1;
+  if (w < 116 && N.st !== 'rest') { orb(w / 2, w / 2, w * .42, t); if (N.st === 'work' || N.st === 'ask') arc(w / 2, w / 2, w * .475, -90, shown === null ? 70 : Math.max(8, 360 * shown), w * .035, '#e8823f'); return; }
   N.st === 'rest' ? orb(w / 2, w / 2, w * .455, t) : core(w / 2, w / 2, w * .465, N.st, t, calm.matches ? N.part ?? null : shown);
 }
 /* The sky. Where a phone cannot draw it, the page's own colours stay (web.css). */

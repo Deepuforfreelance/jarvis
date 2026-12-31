@@ -1,8 +1,11 @@
 """Waits for "Hey Jarvis", "Jarvis" or "Jarvis, take rest". Windows' own speech recognizer does this on this computer: until it hears those words nothing is sent anywhere,
 and nothing is kept at any time. It knows only the words below, and cannot write down what is being said."""
-import base64, os, subprocess, threading, time
+import base64, os, re, subprocess, threading, time
 
-SURE = {"hey jarvis": 0.29, "jarvis": 0.45, "jarvis take rest": 0.3}  # a wrong rest costs one "Jarvis", a missed one leaves the microphone open  # how sure it must be, from 0 to 1
+# How sure it must be, from 0 to 1. A wrong rest costs one "Jarvis", a missed one leaves the microphone open.
+SURE = {"hey jarvis": 0.6, "jarvis": 0.9, "jarvis take rest": 0.3}
+ALIKE = {"hey jarvis": 0.2, "jarvis": 0.3}  # how much of the second look must sound like the name
+QUIET = {"hey jarvis": 0.3, "jarvis": 0.8}  # seconds of quiet before a call: in the middle of talk or a film, what sounds like the name is not a call
 def said(words, sounds): return "<one-of>" + "".join(f'<item><token sapi:pron="{s}">{words}</token></item>' for s in sounds.split(", ")) + "</one-of>"
 # How it is called in Indian, British and American voices.
 HEY, NAME = "h ey, h eh, h ay, ey, ow k ey, h eh l ow", "jh aa r b ax z, jh aa v ih s, jh aa r w ih s, jh aa r w ih z, jh aa r b ih z, jh ao b ih z, jh aa r v ih z, jh ao v ih z, jh aa w iy s, jh aa r b ih s, jh aa r v ih s, jh aa r v ax s, jh ao v ax s, jh aa v ih z, jh ao b ih s, jh aa r v ax z, z aa v ih z, jh aa r w iy z, jh ah v ih s, z aa r v ih z, jh ao v ih s"
@@ -21,23 +24,33 @@ Add-Type -ReferencedAssemblies System.Speech -TypeDefinition @'
 using System; using System.Globalization; using System.IO; using System.Speech.Recognition; using System.Text; using System.Threading;
 public class Wake {
   static void Say(string s){ lock(typeof(Wake)){ Console.Out.WriteLine(s); Console.Out.Flush(); } }
+  static string N(double x){ return x.ToString("0.00",CultureInfo.InvariantCulture); }
+  // How long it was quiet before these words began: since the end of whatever was heard last, understood or not.
+  static double end=-9; static double Before(RecognitionResult r){ if(r==null||r.Audio==null) return 9; double from=r.Audio.AudioPosition.TotalSeconds,q=from-end; end=from+r.Audio.Duration.TotalSeconds; return Math.Max(0,Math.Min(9,q)); }
+  // A second look at the same sound, as free speech: what else could have been said?
+  static SpeechRecognitionEngine D; static void Ready(){ D=new SpeechRecognitionEngine(new CultureInfo("en-US")); D.LoadGrammar(new DictationGrammar()); }
+  static string Second(RecognitionResult r){ if(r.Text.Contains("other")||r.Text.Contains("rest")) return ""; try{ if(D==null) Ready(); var m=new MemoryStream(); r.Audio.WriteToWaveStream(m); D.SetInputToWaveStream(new MemoryStream(m.ToArray())); var x=D.Recognize(TimeSpan.FromSeconds(3)); if(x==null) return "";
+    var o=new StringBuilder(); foreach(var q in x.Alternates) o.Append(q.Text.Replace("|"," ").Replace("~"," ").Replace(";"," ")+";"); return o.ToString(); }catch(Exception){ return "?"; } }
+  static string Tell(RecognitionResult r){ return r.Text+"~"+N(r.Confidence)+"~"+N(Before(r))+"~"+Second(r); }
   static SpeechRecognitionEngine Make(string sounds){
     var e=new SpeechRecognitionEngine(new CultureInfo("en-US"));
     e.UpdateRecognizerSetting("CFGConfidenceRejectionThreshold",20);
     e.LoadGrammar(new Grammar(new MemoryStream(Encoding.UTF8.GetBytes(sounds))));
+    end=-9; e.SpeechRecognitionRejected+=(s,a)=>Before(a.Result);
     e.EndSilenceTimeout=TimeSpan.FromMilliseconds(200); e.EndSilenceTimeoutAmbiguous=TimeSpan.FromMilliseconds(250); return e; }
   public static void Files(string sounds,string list){
-    foreach(var f in list.Split('|')) using(var e=Make(sounds)){
+    foreach(var f in list.Split('|')) using(var e=Make(sounds)){ 
       e.SetInputToWaveFile(f); var done=new ManualResetEvent(false); var o=new StringBuilder(Path.GetFileNameWithoutExtension(f));
-      e.SpeechRecognized+=(s,a)=>o.Append("|"+a.Result.Text+"~"+a.Result.Confidence.ToString("0.00",CultureInfo.InvariantCulture)+"~"+a.Result.Audio.AudioPosition.TotalSeconds.ToString("0.0",CultureInfo.InvariantCulture));
+      e.SpeechRecognized+=(s,a)=>o.Append("|"+Tell(a.Result));
       e.RecognizeCompleted+=(s,a)=>done.Set(); e.RecognizeAsync(RecognizeMode.Multiple); done.WaitOne(100000); Say(o.ToString()); } }
   public static void Live(string sounds,string awake){
     using(var e=Make(sounds)){
       var low=e.Grammars[0]; var up=new Grammar(new MemoryStream(Encoding.UTF8.GetBytes(awake))); up.Enabled=false; e.LoadGrammar(up);
       try{ e.SetInputToDefaultAudioDevice(); }catch(Exception){ Say("nomic"); return; }
+      try{ Ready(); }catch(Exception){}
       var heard=DateTime.UtcNow;
       e.AudioLevelUpdated+=(s,a)=>{ if(a.AudioLevel>0) heard=DateTime.UtcNow; };
-      e.SpeechRecognized+=(s,a)=>Say(a.Result.Text+"~"+a.Result.Confidence.ToString("0.00",CultureInfo.InvariantCulture));
+      e.SpeechRecognized+=(s,a)=>Say(Tell(a.Result));
       e.RecognizeCompleted+=(s,a)=>Environment.Exit(0);
       e.RecognizeAsync(RecognizeMode.Multiple); Say("ready");
       // A microphone that was changed or unplugged goes silent for good: end, and be started again on the new one.
@@ -51,9 +64,20 @@ if($list){ [Wake]::Files($sounds,$list) } else { [Wake]::Live($sounds,$awake) }
 def start(files=(), sounds=SOUNDS):
     p = subprocess.Popen(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", LISTEN], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf8", creationflags=0x08000000)
     p.stdin.write(base64.b64encode(sounds.encode()).decode() + "\n" + base64.b64encode(AWAKE.encode()).decode() + "\n" + "|".join(files) + "\n"); p.stdin.flush(); return p
-def is_call(line):
-    words, _, sure = line.strip().partition("~")
-    return words in SURE and float(sure.split("~")[0]) >= SURE[words]
+def bones(t):
+    """The consonants of a phrase, with those that sound alike written alike."""
+    t = re.sub(r"dg|ch|sh|tj|g(?=[eiy])", "j", re.sub(r"[^a-z ]", "", t.lower()))
+    t = re.sub(r"c(?=[eiy])|[szx]", "S", re.sub(r"ph|[vfwbp]", "B", t)).replace("j", "J")
+    return re.sub(r"(.)\1+", r"\1", re.sub(r"[aeiouhy ]", "", t))
+def alike(guesses, words):
+    """How much the guesses of the second look sound like the name: J, then perhaps B, then S. "Job is" and "john this" do, "customer" does not."""
+    start, all_ = "^.{0,%d}J" % (5 if words[0] == "h" else 2), [bones(g) for g in guesses.split(";") if g.strip()]
+    return sum(1 if re.search(start + "[rln]?B.{0,2}S", b) else 0.6 if re.search(start + ".{0,2}S", b) else 0 for b in all_) / max(1, len(all_))
+def is_call(line, is_up=False):
+    """All three must agree: it is sure enough, it was quiet before, and a second look at the same sound finds something like the name too. While it is awake it may be interrupted, so there quiet is not asked for."""
+    words, sure, quiet, guesses = (line.strip().split("~") + ["", "", ""])[:4]
+    if words not in SURE or float(sure or 0) < SURE[words]: return False
+    return words not in ALIKE or (is_up or float(quiet or 9) >= QUIET[words]) and (guesses == "?" and float(sure) > 0.9 or alike(guesses, words) >= ALIKE[words])
 
 class Wake:
     """Calls back when it is called, until it is closed."""
@@ -67,7 +91,7 @@ class Wake:
                 if not self.is_on: p.kill()
                 for line in p.stdout:
                     if line.strip() == "ready": self.is_ready = True; self.awake(self.is_up)
-                    elif "~" in line and self.is_on and is_call(line): self.called(line.startswith("jarvis take rest"))
+                    elif "~" in line and self.is_on and is_call(line, self.is_up): self.called(line.startswith("jarvis take rest"))
             except (OSError, ValueError): pass
             self.is_ready = False
             for _ in range(20):

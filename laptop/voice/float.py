@@ -1,7 +1,7 @@
 """Nova as a small icon that stays on the screen, over every window. Click it or use the shortcut, talk, and the words are typed
 into the message box of the Claude window; Enter is left to the person. She never presses anything in Claude.
 Hearing is done by ears.py. A chat where Nova is awake follows along through a local connection that needs a key from the person's own folder."""
-import array, base64, ctypes as C, ctypes.wintypes as W, json, math, os, re, secrets, socket, subprocess, sys, threading, time, wave, winsound
+import array, base64, ctypes as C, ctypes.wintypes as W, json, math, os, re, secrets, socket, subprocess, sys, threading, time, urllib.parse, wave, winsound
 
 from brain import Brain
 from mine import LIST, Polish, learn, lines
@@ -11,6 +11,8 @@ import alerts
 from phone import Phone
 from news import News
 from wake import Wake
+from typebox import Box
+import memory, reminders
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.dirname(os.path.dirname(os.path.dirname(sys.executable)))
@@ -191,6 +193,32 @@ class Picture:
     def close(self):
         gp.GdipDisposeImage(self.image); g32.DeleteObject(self.bitmap)
 
+class Pill:
+    """Jarvis at work while nobody talks to it: one slim line, so that it covers next to nothing. It goes to the other end of the screen when the hands need its place."""
+    W, H = 330, 42
+    def __init__(self, words, clock, mood, level, t, z):
+        edge = 6 * z; w, h = self.W * z, self.H * z; self.w, self.h = int(w + 2 * edge), int(h + 2 * edge); self.cx = self.cy = 0; self.buttons = []
+        bits = P(); self.bitmap = g32.CreateDIBSection(None, (C.c_uint32 * 11)(40, self.w, (-self.h) & 0xFFFFFFFF, 1 | 32 << 16), 0, C.byref(bits), None, 0)
+        self.image = P(); gp.GdipCreateBitmapFromScan0(self.w, self.h, self.w * 4, 0xE200B, bits, C.byref(self.image))
+        g = new(gp.GdipGetImageGraphicsContext, self.image); gp.GdipSetSmoothingMode(g, 4); gp.GdipSetTextRenderingHint(g, 4)
+        for i in range(4): rounded(g, edge - i * z, edge + (1 - i) * z, w + 2 * i * z, h + 2 * i * z, h / 2 + i * z, 0x1403070B)
+        rounded(g, edge, edge, w, h, h / 2, 0xFF2B4A58); rounded(g, edge + z, edge + z, w - 2 * z, h - 2 * z, h / 2 - z, 0xFF061018)
+        mid = edge + h / 2; self.core, self.r = (mid, mid), h / 2 - 5 * z; core(g, mid, mid, self.r, mood, level, t, None); disc(g, mid, mid, self.r * 0.2, 0xFFFFFFFF); self.mute = (-9999, -9999)
+        family = new(gp.GdipCreateFontFamilyFromName, C.c_wchar_p("Segoe UI"), None); shape = new(gp.GdipCreateStringFormat, 0x1000, 0); gp.GdipSetStringFormatTrimming(shape, 3); gp.GdipSetStringFormatLineAlign(shape, 1); fonts = []
+        def text(s, size, style, c, x, wide, align=0):
+            f = P(); gp.GdipCreateFont(family, F(size * z), style, 2, C.byref(f)); fonts.append(f); b = solid(c); gp.GdipSetStringFormatAlign(shape, align)
+            gp.GdipDrawString(g, C.c_wchar_p(s), -1, f, C.byref(RectF(x, edge, wide, h)), shape, b); gp.GdipDeleteBrush(b)
+        stop, write = edge + w - 22 * z, edge + w - 54 * z; left = edge + h + 2 * z
+        text(clock, 12.5, 0, AMBER, write - 58 * z, 40 * z, 2); text(words, 14, 0, 0xFFFFFFFF, left, write - 58 * z - left)
+        for x in (write, stop): disc(g, x, mid, 14 * z, 0xFF14303D)
+        rounded(g, stop - 4.5 * z, mid - 4.5 * z, 9 * z, 9 * z, 2 * z, 0xFFFFFFFF)
+        line(g, write - 5 * z, mid + 5 * z, write + 4 * z, mid - 4 * z, 3 * z, 0xFFFFFFFF); line(g, write - 6 * z, mid + 6.5 * z, write - 2 * z, mid + 6.5 * z, 1.4 * z, 0xFFFFFFFF)
+        for key, x in (("write", write), ("stop", stop)): self.buttons.append((key, x - 16 * z, edge, x + 16 * z, edge + h))
+        gp.GdipFlush(g, 1); gp.GdipDeleteGraphics(g)
+        for f in fonts: gp.GdipDeleteFont(f)
+        gp.GdipDeleteStringFormat(shape); gp.GdipDeleteFontFamily(family)
+    def close(self): gp.GdipDisposeImage(self.image); g32.DeleteObject(self.bitmap)
+
 class Panel:
     """Jarvis awake: a panel as high as the screen, at its side. The core, what is asked and done now, what was said before, and the buttons."""
     def __init__(self, w, h, z, mood, title, words, level, t, is_muted=False, choices=(), mode="task", task="", steps=(), status="", progress=None, before=(), is_left=False):
@@ -217,6 +245,8 @@ class Panel:
         live = status if status.startswith("“") else ""
         # The buttons, from the bottom.
         gap, tall = 10 * z, 44 * z; half = (wide - gap) / 2; low = h - side - tall
+        rounded(g, side, low, wide, tall, 10 * z, 0xFF52808F); rounded(g, side + z, low + z, wide - 2 * z, tall - 2 * z, 9 * z, 0xFF0B1C26)
+        th = measure("Write to Jarvis", plain, wide)[1]; text("Add something while I work" if mood == "thinking" else "Write to Jarvis", plain, PALE, side + 12 * z, low + (tall - th) / 2, wide - 24 * z, th + 2); self.buttons.append(("write", side, low, side + wide, low + tall)); low -= tall + gap
         for i, (key, word) in enumerate((("task", "Task mode"), ("chat", "Chat mode"))): button(key, word, side + i * (half + gap), low, half, tall, key == mode and mood != "ask")
         if choices:
             low -= tall + gap; each = (wide - gap * (len(choices) - 1)) / len(choices)
@@ -316,6 +346,7 @@ class Live:
             self.frame.draw(x, y, w, h, edge)
         else: self.frame.show()
         self.frame.fade(int(200 + 55 * math.sin(time.time() * 4)))
+        if not is_waiting: self.tag.hide(); self.said = None; return  # words beside the pointer would cover what it works on
         here = W.POINT(); u.GetCursorPos(C.byref(here)); key = (words, is_waiting, z)
         def spot():
             tw, th = self.size; left, top = here.x + int(20 * z), here.y + int(24 * z)
@@ -461,6 +492,11 @@ def copy(text):
 
 OPEN = re.compile(r"^\s*(?:(?:please|can you|could you)\s+)*(?:open|launch|start)(?:\s+up)?\s+(?:the\s+|my\s+)?([\w][\w .+'’-]{1,40}?)(?:\s+(?:app|please|for me|now|(?:on|in)\s+(?:my\s+|the\s+)?(?:laptop|computer|pc|desktop)))*[\s.!?]*$", re.I)
 SOUND = re.compile(r"^\s*(?:please\s+)?(?:(?P<louder>(?:make it |a bit )?louder|(?:turn |the )*(?:volume|sound) up|turn (?:it up|up the (?:volume|sound|music)))|(?P<quieter>(?:make it |a bit )?(?:quieter|softer)|(?:turn |the )*(?:volume|sound) down|turn (?:it down|down the (?:volume|sound|music)))|(?P<play_pause>(?:pause|resume)(?: the| my)?(?: music| song| video)?)|(?P<next>(?:the )?next (?:song|track))|(?P<previous>(?:the )?(?:previous|last) (?:song|track)))(?:\s+please)?[\s.!]*$", re.I)
+CLOCK = re.compile(r"^\s*(?:(?:hey|ok|okay|please|jarvis|nova|can you tell me|tell me)[\s,.]+)*(?:what(?:.?s| is)?\s+(?:the\s+)?(?:time|date)(?:\s+(?:is it|now|today|right now))*|what (?:day|date) is (?:it|today)(?: today)?|the time)[\s.!?]*$", re.I)
+SEARCH = {"google": "https://www.google.com/search?q=", "youtube": "https://www.youtube.com/results?search_query=", "amazon": "https://www.amazon.in/s?k=", "maps": "https://www.google.com/maps/search/", "google maps": "https://www.google.com/maps/search/"}
+FIND = re.compile(r"^\s*(?:(?:hey|ok|okay|please|jarvis|nova|can you|could you)[\s,.]+)*(?:(?:search|look)\s+(?:on\s+)?(?P<at>google|youtube|amazon|google maps|maps)\s+for\s+|google\s+(?!drive|docs|sheets|maps|calendar|meet|photos)|(?:search|look|find|play)\s+(?:for\s+|up\s+)?(?=.*\bon\s+(?:google|youtube|amazon|google maps|maps|the (?:web|internet))[\s.!?]*$))(?P<what>(?:(?!\band (?:then|open|send|tell|write|play|click|read)\b).)+?)(?:\s+on\s+(?P<on>google maps|google|youtube|amazon|maps|the web|the internet))?(?:[\s,.]+(?:please|for me|now))*[\s.!?]*$", re.I)
+SITES = {"youtube": "https://www.youtube.com", "google": "https://www.google.com", "gmail": "https://mail.google.com", "my email": "https://mail.google.com", "google maps": "https://www.google.com/maps", "maps": "https://www.google.com/maps", "instagram": "https://www.instagram.com", "facebook": "https://www.facebook.com", "linkedin": "https://www.linkedin.com", "github": "https://github.com", "netflix": "https://www.netflix.com", "chatgpt": "https://chatgpt.com", "google drive": "https://drive.google.com", "google docs": "https://docs.google.com", "google sheets": "https://sheets.google.com", "google calendar": "https://calendar.google.com", "my calendar": "https://calendar.google.com", "amazon": "https://www.amazon.in", "flipkart": "https://www.flipkart.com", "canva": "https://www.canva.com", "pinterest": "https://www.pinterest.com", "twitter": "https://x.com", "x": "https://x.com", "whatsapp web": "https://web.whatsapp.com"}
+MOVE = re.compile(r"^\s*(?:(?:hey|ok|okay|please|jarvis|nova|can you)[\s,.]+)*(?:(?P<down>(?:scroll|go|move)\s+(?:a (?:bit|little)\s+)?down|scroll)|(?P<up>(?:scroll|go|move)\s+(?:a (?:bit|little)\s+)?up)|(?P<small>minimi[sz]e(?:\s+(?:this|it|the window|that))?)|(?P<large>maximi[sz]e(?:\s+(?:this|it|the window|that))?|make (?:it|this) full ?screen)|(?P<back>go back(?: a page)?)|(?P<new_tab>(?:open\s+)?(?:a\s+)?new tab)|(?P<next_tab>(?:go to the\s+)?next tab)|(?P<again>(?:refresh|reload)(?:\s+(?:this|the|page|it))*))(?:[\s,.]+(?:please|now|a (?:bit|little)|more))*[\s.!]*$", re.I)
 MUTE = re.compile(r"^\s*(?:(?:hey|ok|okay|please)[\s,]+)*(?:(?:jarvis|nova)[\s,.]+(?:please\s+)?(un)?mute|(un)?mute\s+(?:jarvis|nova))(?:\s+please)?[\s.!]*$", re.I)
 STOP = re.compile(r"^\s*(?:(?:hey|ok|okay|no|(?:jarvis|nova)|please)[\s,.]+)*(?:stop|cancel|wait|never ?mind|leave it)(?:\s+(?:it|that|now|please|(?:jarvis|nova)|there))*[\s.!]*$", re.I)
 YES = re.compile(r"^\s*(?:(?:(?:jarvis|nova)|ok|okay|yes|yeah|yep|sure)[\s,.]+)*(?:yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|send it|haan?)(?:[\s,.]+(?:please|(?:jarvis|nova)|go ahead|do it|send it))*[\s.!]*$", re.I)
@@ -533,6 +569,8 @@ class Nova:
         self.slot, self.is_docked, self.opened, self.before = None, False, 0.0, []  # the side panel: its place, whether room is kept for it, since when, and what was said
         self.spoken, self.used, self.put_at, self.typing_at = "", {}, 0.0, 0.0  # what the person ordered last, and what was already done on that order
         self.is_writing = False
+        self.box, self.is_high, self.pill_y, self.pill_at = Box(self.written), False, None, None  # the box to write in, and where the slim bar is
+        self.named_at, self.extra, self.due = 0.0, [], []  # woken by its name, and nothing asked yet; what was added to the task; reminders to tell
         self.is_far, self.far_said = False, None  # a request from the phone: nothing is said aloud here
         self.left_at, self.is_tracking, self.glow, self.glow_at, self.began = 0.0, False, None, 0.0, 0.0
         self.clear()
@@ -570,12 +608,27 @@ class Nova:
         else: self.clear(); self.show("done", "Microphone on" if is_on else "Microphone off", ("Say “Jarvis” when you need me." if self.wake else f"Hold {self.label} and talk.") if is_on else "I hear nothing now. Click me to write to me instead.", 5)
         return is_on
     def write_to_me(self):
-        """A small box, for when the microphone is off."""
-        if self.is_writing: return
-        self.is_writing = True
-        try: said = subprocess.run([sys.executable, os.path.join(HERE, "typebox.py"), *map(str, self.choices["at"])], capture_output=True, text=True, encoding="utf8", creationflags=HIDDEN).stdout.strip()
-        finally: self.is_writing = False
-        if said: self.place(said[:1000])
+        """Opens the box to write in, on the window's own thread."""
+        x, y = self.choices["at"]; z = u.GetDpiForWindow(self.hwnd) / 96; area = self.area(x, y); field = next((b for b in self.buttons if b[0] == "write"), None)
+        if self.slot and field: a, b, c, d = field[1:]; self.box.show(self.top[0] + a, self.top[1] + d, c - a, z, area)
+        elif self.pill_at: l, t, r, b = self.pill_at; self.box.show(l, b + 6 * z if self.is_high else t - 6 * z, r - l, z, area, not self.is_high)
+        else: self.box.show(x - 170 * z, y - 44 * z, 340 * z, z, area)
+    def written(self, words): threading.Thread(target=self.typed_in, args=(words[:2000],), daemon=True).start()
+    def typed_in(self, words):
+        """Written in the box, at any time: an answer, a stop, something more for the task in hand, or a new task."""
+        if self.asking and (YES.match(words) or NO.match(words)): return self.answer("yes" if YES.match(words) else "no")
+        if self.is_working: return self.stop() if STOP.match(words) else self.more(words)
+        self.place(words)
+    def add_far(self, words):
+        """More from the phone while it works. True: it is part of the work now."""
+        if not (self.brain and self.brain.add(words)): return False
+        self.extra = (self.extra + [words])[-10:]; self.spoken = (self.spoken + ". " + words)[-3000:]; self.back(f"From your phone: {words[:60]}"); return True
+    def more(self, words):
+        """Something the person adds while it works. The brain reads it before its next step."""
+        mind = self.brain
+        if mind and mind.add(words):
+            self.extra = (self.extra + [words])[-10:]; self.spoken = (self.spoken + ". " + words)[-3000:]; self.back(f"Got it: {words[:70]}"); return True
+        self.waiting = (self.waiting + [(words, "")])[-5:]; self.back("I do that next"); return False
     def listen(self):
         if not self.has_mic: return
         with self.lock:
@@ -611,12 +664,13 @@ class Nova:
         if not self.has_mic: return
         if self.is_awake: return self.hush()  # called while it speaks: it stops talking and listens
         if self.is_speaking or self.state == "hearing": return  # its own voice does not wake it
-        self.wake_up()
+        self.wake_up(); self.named_at = time.time()
     @property
     def is_speaking(self): return bool(self.voice) and self.voice.poll() is None
     # -- awake: it goes on listening, from one request to the next, until it is told to rest
     def wake_up(self):
         if self.is_awake or not self.has_mic: return
+        self.named_at = 0.0
         with self.gate: self.turn += 1; self.is_awake, self.reply, self.waiting = True, "", []
         if self.wake: self.wake.awake(True)
         if not self.choices.get("mute"): chime()
@@ -628,6 +682,8 @@ class Nova:
         while is_mine():
             time.sleep(0.12)
             if not is_mine(): return
+            if self.named_at and (self.part or self.is_working or self.asking or self.is_placing or self.is_speaking or self.box.is_open): self.named_at = max(self.named_at, time.time() - 12)
+            elif self.named_at and time.time() - self.named_at > 20: return self.rest(is_quiet=True)  # it heard its name, but nobody wants anything
             if is_locked():
                 if self.state == "hearing": self.order({"rest": True})
                 time.sleep(1); continue
@@ -659,14 +715,15 @@ class Nova:
             self.wake_up(); time.sleep(1.2)
         elif not is_on and self.is_awake: self.rest(is_far=True)
         return self.is_awake
-    def rest(self, is_far=False):
+    def rest(self, is_far=False, is_quiet=False):
         with self.gate:
             self.is_awake, self.waiting, self.reply, self.part, self.before = False, [], "", "", []
             if self.wake: self.wake.awake(False)
             self.order({"rest": True})
         if self.asking: self.answer("no")
         if self.is_working: return self.back("Resting after this")
-        self.clear()
+        self.clear(); self.named_at = 0.0
+        if is_quiet: return self.show("resting")
         self.show("done", "Resting", "Say “Jarvis” when you need me." if self.wake else "Click me when you need me.", 4); None if is_far else self.speak("Okay, resting.")
     def prepare(self):
         """Gets ready what the next words will need, while they are being said."""
@@ -684,9 +741,9 @@ class Nova:
         if PORT != 47613 and "NOVA_READY" not in os.environ: return
         while True:
             time.sleep(90)
-            while self.is_working or self.is_awake: time.sleep(20)
+            while self.is_working: time.sleep(20)
             p = subprocess.Popen([sys.executable.replace("pythonw", "python"), os.path.join(HERE, "second.py"), "build"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=HIDDEN | 0x4000); p.wait()
-            time.sleep(3 * 3600)
+            time.sleep(600)
     def renew(self, old=None):
         """A brain that starts takes ten seconds, so a fresh one always waits. It uses nothing of the person's plan until it is asked."""
         with self.brain_lock:
@@ -768,7 +825,7 @@ class Nova:
                 word = "yes" if YES.match(text) else "no" if NO.match(text) else ""
                 return self.answer(word) if word and said_at > self.asking["at"] else self.back()
             if self.is_working and not STOP.match(text) and not wanted_mode(text, self.mode) and not MUTE.match(text):
-                self.waiting = (self.waiting + [((asked and asked[1]) or text, other)])[-3:]; return self.back()
+                words = (asked and asked[1]) or text; return self.more(words) if asked or len(words.split()) > 1 else self.back()
             if asked and not asked[1] or STOP.match(text) and not self.is_working: return self.home()
         is_from_chat, self.is_from_chat = self.is_from_chat, False
         if is_called and asked:  # the name said again, or its end
@@ -776,6 +833,7 @@ class Nova:
             text = asked[1]
         if self.asking: return self.answer("yes" if YES.match(text) else "no")
         if self.is_working and STOP.match(text): return self.stop()
+        if self.is_working and not wanted_mode(text, self.mode) and not MUTE.match(text) and not MIC.match(text): self.tell({"state": "ready"}); return self.more((asked and asked[1]) or text)
         wish = wanted_mode(text, self.mode)
         if wish: self.tell({"state": "ready"}); return self.set_mode(wish)
         if MIC.match(text): self.tell({"state": "ready"}); self.is_placing = False; return self.do(text)
@@ -821,6 +879,28 @@ class Nova:
             said = self.news.say_jobs() if JOBS.match(words) else self.news.say_news()
             if not self.is_far: self.speak(said)
             return said
+        said = reminders.at_once(words)
+        if not said and CLOCK.match(words): said = time.strftime("It is %I:%M %p.").replace("is 0", "is ") if re.search(r"\btime\b", words, re.I) else time.strftime("Today is %A, %d %B.").replace(", 0", ", ")
+        if said:
+            if not self.is_far: self.speak(said)
+            return said
+        m = FIND.match(words)
+        if m:
+            where, what = next((x for x in (m["on"], m["at"], "google") if x)).lower(), m["what"].strip(" .?!")
+            if len(what) < 120:
+                try: hands.open_it(SEARCH.get(where, SEARCH["google"]) + urllib.parse.quote_plus(what)); return f"Here is {what} on {where.title() if where in SEARCH else 'Google'}."
+                except Exception: return
+        m = MOVE.match(words)
+        if m:
+            h, what = u.GetForegroundWindow(), next(k for k, v in m.groupdict().items() if v)
+            try:
+                if not h or hands.kind(h) in ("Progman", "WorkerW", "Shell_TrayWnd", *hands.OWN): return
+                hands.check(h, True)
+                if what in ("down", "up"): hands.scroll(what, 6); return "Scrolled."
+                if what in ("small", "large"): u.ShowWindow(h, 6 if what == "small" else 3); return "Done."
+                if program(h) in ("chrome.exe", "msedge.exe", "firefox.exe", "brave.exe"): hands.tap({"back": [0x12, 0x25], "new_tab": [0x11, 0x54], "next_tab": [0x11, 0x09], "again": [0x74]}[what]); return "Done."
+            except Exception: pass
+            return
         m = SOUND.match(words)
         if m:
             what = next(k for k, v in m.groupdict().items() if v); hands.sound(what); return {"louder": "Louder.", "quieter": "Quieter.", "play_pause": "Done.", "next": "Next one.", "previous": "The one before."}[what]
@@ -830,6 +910,7 @@ class Nova:
         try:
             flat = lambda t: re.sub(r"[^\w+]", "", t.lower())
             found = {n for n, _ in hands.app_list() if flat(n) in (flat(want), flat(want) + "app", "google" + flat(want), "microsoft" + flat(want))}
+            if not found and (want in SITES or re.fullmatch(r"[\w-]+(?:\.[\w-]+)*\.(?:com|in|org|net|io|ai|co|app|dev)", want)): hands.open_it(SITES.get(want) or "https://" + want); return want.title() + " is open." if want in SITES else want + " is open."
             if len(found) != 1: return
             name = found.pop(); hands.open_it(name)
             if u.GetForegroundWindow() not in hands.of_app(name): return  # not sure that it is there: the brain looks
@@ -862,14 +943,16 @@ class Nova:
         self.show("problem", "", why, 9) if why else self.show("done", "", "Sent to your Claude chat", 5)
         return why.replace(" Right-click me to copy your words.", "") if why else "Sent to the Claude chat that is open on your laptop. You see here when Claude is done."
     def do(self, words, other=""):
-        if self.is_working: return self.back("I’m still busy. Say stop, or click me.")
+        if self.is_working: return self.more(words)
+        if memory.AGAIN.match(words): words, other = memory.last_task() or words, ""
+        self.extra, self.is_high = [], False
         before = self.task, self.steps, self.reply, self.plan, self.plan_now
         self.is_working, self.step, self.replied, self.on_window, self.typing = True, "Thinking", 0.0, None, ""
         self.before = (self.before + [(words[:300], "")])[-20:]; self.spoken, self.used = words, {}
         self.clear(); self.task, self.began = words[:1].upper() + words[1:160], time.time(); self.back()
         said = self.at_once(words)
         if said:
-            self.is_working, self.done_now = False, (self.done_now + " " + said)[-300:]; self.steps = [(said, "done")]
+            self.is_working, self.done_now, self.named_at = False, (self.done_now + " " + said)[-300:], 0.0; self.keep_task(words, said); self.steps = [(said, "done")]
             if self.before: self.before[-1] = (self.before[-1][0], said)
             if self.is_far: self.far_said = said; self.is_far = False
             if self.is_awake: self.reply = said; return self.do(*self.waiting.pop(0)) if self.waiting else self.home() if not self.part else None
@@ -888,7 +971,10 @@ class Nova:
         if said.strip(" .").upper() == "IGNORE":  # talk in the room that was not for it
             self.task, self.steps, self.reply, self.plan, self.plan_now = before; self.before = self.before[:-1]
             if not self.is_awake: return self.show("resting")
+            if self.named_at and not self.waiting: return self.rest(is_quiet=True)  # woken by mistake
             return self.do(*self.waiting.pop(0)) if self.waiting else self.home()
+        self.named_at = 0.0; self.keep_task(". ".join([words] + self.extra), said)
+        if self.waiting and not self.is_awake: return self.do(*self.waiting.pop(0))
         if self.is_awake:
             self.reply = said or "Done."
             if self.before: self.before[-1] = (self.before[-1][0], self.reply[:300])
@@ -899,6 +985,9 @@ class Nova:
             if said.rstrip().endswith("?"): self.replied = time.time()
             self.show("said", "", said, max(9, len(said) * 0.09)); None if is_quiet else self.speak(said)
         elif self.mood != "hearing": self.show("resting")
+    def keep_task(self, words, said, is_done=True):
+        try: memory.log(words, said, time.time() - self.began, is_done)
+        except OSError: pass
     def notice(self, title, words, spoken=""):
         """Something the person did not ask for: a card for some seconds, and aloud if the voice is on. It never talks over them, and never covers a question or work in hand."""
         if self.asking or self.is_working or self.state == "hearing" and self.part or is_locked(): return
@@ -909,6 +998,7 @@ class Nova:
         """The end of a long job, to the phone of somebody who has walked away."""
         if alerts.is_on() and (is_far or alerts.is_away()): alerts.send(("Jarvis has a question: " if said.rstrip().endswith("?") else "Finished: ") + task, said)
     def stop(self):
+        if self.is_working and self.spoken: self.keep_task(self.spoken, "", False)
         mind, self.brain, self.is_working, self.asking, self.replied = self.brain, None, False, None, 0.0
         if mind: mind.stop()
         threading.Thread(target=self.renew, daemon=True).start()
@@ -926,6 +1016,10 @@ class Nova:
     def from_hands(self, m, c):
         if "on" in m: self.on_window = m["on"]; return
         if "typing" in m: self.typing, self.typing_at = m["typing"][:140], time.time(); return
+        if "clear" in m:
+            r = self.pill_at; x, y = m["clear"]
+            if r and r[0] - 30 < x < r[2] + 30 and r[1] - 30 < y < r[3] + 30: self.is_high = not self.is_high; u.PostMessageW(self.hwnd, 0x8001, 0, 0)
+            return
         if "at" in m: self.glow, self.glow_at = m["at"], time.time(); return u.PostMessageW(self.hwnd, 0x8002, 0, 0)
         if "plan" in m:
             self.plan, self.plan_now = m["plan"], m["now"]
@@ -1036,7 +1130,7 @@ class Nova:
             jobs = [x for x in self.news.jobs() if x["m"] in ("work", "asks")] if getattr(self, "news", None) else []
             if jobs: title = f"Waiting for you: {jobs[0]['t']}" if jobs[0]["m"] == "asks" else f"Claude is working on {len(jobs)} things" if len(jobs) > 1 else "Claude is working"; words = "\n".join(f"{x['t'][:60]}: {x['s'][:70]}" if x["s"] else x["t"] for x in jobs[:3])
         is_task = self.is_working and self.mood != "hearing" or self.mood in ("ask", "said") or self.is_awake and self.mood == "hearing" and bool(self.reply) and not self.part
-        buttons = ("Yes", "No") if self.mood == "ask" else ("Stop",) if self.is_working and self.mood != "hearing" else ("Rest",) if self.is_awake else ()
+        buttons = ("Yes", "No") if self.mood == "ask" else ("Stop",) if self.is_working and self.mood != "hearing" else ("Rest",) if self.is_awake else ("Write",) if self.mood == "said" or words and self.is_over and self.mood == "resting" else ()
         status = "" if not self.is_awake else "Speaking" if self.is_speaking else "" if self.state != "hearing" else "Listening" if not self.part or self.mood == "hearing" else "“" + ("…" if len(self.part) > 20 else "") + self.part[-20:] + "”"
         if self.is_awake and self.is_working and self.waiting and not status.startswith("“"): status = f"{len(self.waiting)} waiting"
         elif self.is_working and self.mood == "thinking" and self.began and not status.startswith("“"): status = "%d:%02d" % divmod(int(time.time() - self.began), 60)
@@ -1062,7 +1156,15 @@ class Nova:
             if e < 1: left, top, right, _ = self.slot; self.view.put(self.hwnd, left + int(e * e * (right - left) * 0.3) * (-1 if self.choices.get("side") == "left" else 1), top, int(255 * (1 - e)), True); return
         if self.view: self.view.close()
         self.slot, self.view, self.kept, self.closing, self.is_whole = None, None, None, 0.0, False; alpha = 255
-        p = Picture(self.mood, title, words, self.level, time.time() % 1000, z, x > (area[0] + area[2]) / 2, self.choices.get("mute", False), self.is_over, buttons, self.mode, self.task if is_task else "", self.rows() if is_task else (), (y - area[1], area[3] - y), status, (self.plan_now - 1, len(self.plan)) if is_task and self.plan else None)
+        if self.is_working and self.mood == "thinking":
+            mark = f"{self.plan_now}/{len(self.plan)}  " if self.plan and self.plan_now <= len(self.plan) else ""
+            now = title or mark + (self.typing and "Typing: " + self.typing or self.steps and self.steps[-1][0] or self.task or "Thinking")
+            p = Pill(now, status, self.mood, 0, time.time() % 1000, z); gap = 8 * z; is_left = x < (area[0] + area[2]) / 2
+            l = int(area[0] + gap if is_left else area[2] - gap - p.w); want = area[1] + gap if self.is_high else area[3] - gap - p.h
+            if self.box.is_open and self.pill_y is not None: want = self.pill_y
+            self.pill_y = want if self.pill_y is None or abs(want - self.pill_y) < 4 else self.pill_y + (want - self.pill_y) * 0.6
+            x, y = l, int(self.pill_y); self.pill_at = (x, y, x + p.w, y + p.h)
+        else: self.pill_y, self.pill_at = None, None; p = Picture(self.mood, title, words, self.level, time.time() % 1000, z, x > (area[0] + area[2]) / 2, self.choices.get("mute", False), self.is_over, buttons, self.mode, self.task if is_task else "", self.rows() if is_task else (), (y - area[1], area[3] - y), status, (self.plan_now - 1, len(self.plan)) if is_task and self.plan else None)
         self.top, self.buttons = (x - p.cx, y - p.cy), p.buttons
         self.middle, self.reach, self.mute_at = (x - p.cx + p.core[0], y - p.cy + p.core[1], z), p.r + 3 * z, (x - p.cx + p.mute[0], y - p.cy + p.mute[1])
         screen, dc = u.GetDC(None), g32.CreateCompatibleDC(None); old = g32.SelectObject(dc, p.bitmap)
@@ -1088,15 +1190,15 @@ class Nova:
         x, y = here.x - self.top[0], here.y - self.top[1]
         for word, a, b, c, d in self.buttons:
             if a <= x <= c and b <= y <= d:
-                if word in ("chat", "task"): self.set_mode(word)
+                if word == "write": self.write_to_me()
+                elif word in ("chat", "task"): self.set_mode(word)
                 elif word == "rest": threading.Thread(target=self.rest, daemon=True).start()
                 elif word == "stop": threading.Thread(target=self.stop, daemon=True).start()
                 elif self.asking: self.answer(word)
                 return True
         return bool(self.asking) or math.hypot(here.x - self.middle[0], here.y - self.middle[1]) > self.reach  # the card beside the buttons does nothing
     def click(self):
-        if self.is_working: return threading.Thread(target=self.stop, daemon=True).start()
-        if not self.has_mic: return threading.Thread(target=self.write_to_me, daemon=True).start()
+        if self.is_working or not self.has_mic: return self.write_to_me()  # only the stop button stops the work
         if self.state == "need": self.order({"setup": True})
         elif self.state in ("taken", "error") and not (self.ears and self.ears.poll() is None): self.show("thinking", "", "Waking my ears"); self.wake_up()
         elif self.is_awake: threading.Thread(target=self.rest, daemon=True).start()
@@ -1104,7 +1206,7 @@ class Nova:
         else: self.wake_up()
     def menu(self, x, y):
         m = u.CreatePopupMenu()
-        u.AppendMenuW(m, 0, 13, "Turn my microphone off (only Jarvis)" if self.has_mic else "Turn my microphone on"); u.AppendMenuW(m, 0, 14, "Write to me")
+        u.AppendMenuW(m, 0, 13, "Turn my microphone off (only Jarvis)" if self.has_mic else "Turn my microphone on"); u.AppendMenuW(m, 0, 14, "Write to me  (Ctrl + Alt + J)"); u.AppendMenuW(m, 0, 40, "What I remember about you")
         u.AppendMenuW(m, 0, 4, "Turn Jarvis’s voice on" if self.choices.get("mute") else "Mute Jarvis’s voice"); u.AppendMenuW(m, 0, 6, "Stop waiting for “Jarvis”" if self.wake else "Wait for “Jarvis”"); u.AppendMenuW(m, 0 if self.last else 1, 1, "Copy my last words"); u.AppendMenuW(m, 0, 5, "Teach me words"); v = u.CreatePopupMenu(); u.AppendMenuW.argtypes = [W.HMENU, W.UINT, P, W.LPCWSTR]
         for i, (name, word) in enumerate(VOICES): u.AppendMenuW(v, 8 if name == self.choices.get("voice", VOICES[0][0]) else 0, 20 + i, word)
         u.AppendMenuW(m, 0x10, v, "Voice"); u.AppendMenuW(m, 0, 2, "Set up hearing"); u.AppendMenuW(m, 0, 10, "My second brain: how I think"); u.AppendMenuW(m, 0, 12, "Ask me before every step that changes something" if self.choices.get("trust", True) else "Ask me only before sending or deleting"); u.AppendMenuW(m, 0, 15, "Do not tell my phone when a job is done" if self.choices.get("alerts", True) else "Tell my phone when a job is done"); u.AppendMenuW(m, 0, 11, "Do not add skills to my messages" if self.choices.get("skills", True) else "Add the right skill to my messages"); u.AppendMenuW(m, 0, 9, "Open my panel on the right" if self.choices.get("side") == "left" else "Open my panel on the left"); u.AppendMenuW(m, 0, 8, "Hide the live view of my work" if self.choices.get("live", True) else "Show my work live"); u.AppendMenuW(m, 0, 7, "Stop listening to my phone" if self.choices.get("phone", True) else "Listen to my phone"); u.AppendMenuW(m, 0x800, 0, None); u.AppendMenuW(m, 0, 3, "Close Jarvis")
@@ -1118,10 +1220,11 @@ class Nova:
         if got == 1: copy(self.last); self.show("done", "", "Copied", 3)
         elif got == 3000: import camera; self.phone.camera.stop("The phones were forgotten on the laptop."); camera.keep({}); self.show("done", "", "No phone can see the camera now", 4)
         elif got == 19: self.choices["camera"] = not self.choices.get("camera", True); self.keep_choices(); self.show("done", "", "Your paired phone can see the camera when it asks" if self.choices["camera"] else "No phone can see the camera now", 4)
+        elif got == 40: memory.facts() or memory.write([]); subprocess.Popen(["notepad.exe", memory.FACTS])
         elif got and got >= 20: self.choices["voice"] = VOICES[got - 20][0]; save(CHOICES, self.choices); self.tell({"voice": self.choices["voice"]}); self.speak("Hi, I’m Jarvis. This is how I sound.")
         elif got == 10: second.way(); subprocess.Popen(["notepad.exe", second.WAY])
         elif got == 13: threading.Thread(target=self.mic, args=(not self.has_mic,), daemon=True).start()
-        elif got == 14: threading.Thread(target=self.write_to_me, daemon=True).start()
+        elif got == 14: self.write_to_me()
         elif got == 16: said = self.news.say_jobs(); self.show("done", "", said, 14); self.speak(said)
         elif got == 17: self.news.switch("newsoff" if self.choices.get("news", True) else "newson"); self.show("done", "", "I tell you news from your apps" if self.choices["news"] else "I do not look at your notifications now", 4)
         elif got == 18: self.news.switch("wordsoff" if self.choices.get("news_words") else "wordson")
@@ -1158,12 +1261,20 @@ class Nova:
             now = "Waiting for your yes" if self.asking else "Typing: “" + self.typing + "”" if self.typing else self.step if self.steps and self.steps[-1][1] == "now" else "Thinking"
             self.live.tick(self.on_window if self.is_working and self.choices.get("live", True) else None, now, bool(self.asking))
         b = self.brain
-        if self.ticks % 200 == 0 and b and not self.is_working and time.time() - b.used > (7200 if b.is_new else 300): threading.Thread(target=self.renew, args=(b,), daemon=True).start()
+        if self.ticks % 200 == 0 and b and not self.is_working and time.time() - b.used > (7200 if b.is_new else 1200): threading.Thread(target=self.renew, args=(b,), daemon=True).start()
+        if self.ticks % 60 == 30: self.check_reminders()
         if self.ticks % 60 == 0: u.SetWindowPos(hwnd, W.HWND(-1), 0, 0, 0, 0, 0x13)
+    def check_reminders(self):
+        for w in reminders.due():
+            self.due.append(w)
+            if alerts.is_on(): threading.Thread(target=alerts.send, args=("Reminder", w, "remind"), daemon=True).start()
+        if self.due and not (self.asking or self.is_working or self.is_speaking or self.state == "hearing" and self.part or is_locked()):
+            w = "; ".join(self.due); self.due = []; threading.Thread(target=self.notice, args=("Reminder", w, "Reminder. " + w), daemon=True).start()
     def on(self, hwnd, msg, wp, lp):
         if hwnd == getattr(self, "halo", None) or self.live and hwnd in (self.live.frame.hwnd, self.live.tag.hwnd): return -1 if msg == 0x84 else u.DefWindowProcW(hwnd, msg, wp, lp)
         if msg == 0x8002 or msg == 0x0113 and self.glow: self.shine()
         if msg == 0x8002: return 0
+        if msg == 0x0312: self.box.hide() if self.box.is_open else self.write_to_me(); return 0
         if msg == 0x21: return 3  # a click never takes the cursor out of the message box
         if msg in (0x0113, 0x8001):
             now, is_open = time.time(), self.is_awake or bool(self.slot)
@@ -1216,6 +1327,7 @@ class Nova:
         self.hwnd = u.CreateWindowExW(0x08080088, "NovaFloat", "Jarvis", 0x80000000, 0, 0, 1, 1, None, None, inst, None)
         if "at" not in self.choices:
             a, z = self.area(0, 0), u.GetDpiForWindow(self.hwnd) / 96; self.choices["at"] = [int(a[2] - 56 * z), int(a[1] + (a[3] - a[1]) * 0.6)]
+        if PORT == 47613: u.RegisterHotKey(W.HWND(self.hwnd), 1, 0x4003, 0x4A)  # Ctrl + Alt + J: write to Jarvis
         self.paint(); u.ShowWindow(self.hwnd, 4); u.SetTimer(self.hwnd, 1, 50, None)
         Panel(300, 700, 1, "hearing", "I’m listening", "…", 0, 0, choices=("Rest",)).close()  # the first drawing is slow: not when it is called
         for job in (self.door, self.listen, self.renew, self.study_chats): threading.Thread(target=job, daemon=True).start()
@@ -1228,7 +1340,9 @@ class Nova:
             except Exception: pass
         threading.Thread(target=names, daemon=True).start()
         m = W.MSG()
-        while u.GetMessageW(C.byref(m), None, 0, 0) > 0: u.TranslateMessage(C.byref(m)); u.DispatchMessageW(C.byref(m))
+        while u.GetMessageW(C.byref(m), None, 0, 0) > 0:
+            if self.box.key(m): continue
+            u.TranslateMessage(C.byref(m)); u.DispatchMessageW(C.byref(m))
         if self.ears and self.ears.poll() is None:
             self.ears.stdin.close()
             try: self.ears.wait(4)
