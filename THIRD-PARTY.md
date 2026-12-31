@@ -8,7 +8,7 @@
 
 ## The video
 
-The music in `media/jarvis.mp4` is by Sascha Ende ("Happy Beats / Business Moves Vol. 1", https://ende.app/en), licensed under CC BY 4.0, shortened and mixed with sounds. It is not covered by this project's MIT licence. Some sound effects are by Kenney (https://kenney.nl, CC0).
+The music in `media/jarvis.mp4` was made for the video. Some of the taps and hits are by Kenney (https://kenney.nl, CC0). The voices come from Microsoft's online voice service.
 
 ## Geist
 
