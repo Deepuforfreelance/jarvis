@@ -1,7 +1,7 @@
 """Speaks the text on its input with a natural Microsoft voice, printing "@<letter>;" as each word is said.
 The text goes to Microsoft's online voice service. Ends with code 3 if nothing was spoken, so the Windows voice can step in."""
 import asyncio, ctypes as C, os, re, sys, tempfile, threading, time
-import edge_tts
+import edge_tts, loud
 
 def main():
     text = sys.stdin.buffer.read().decode("utf8")  # it may be started before there is anything to say: then it is ready sooner
@@ -36,6 +36,7 @@ def main():
         return out.value
     k = C.WinDLL("kernel32")
     one = k.CreateMutexW(None, False, "ClaudeNovaVoice")
+    loud.be_heard()
     parts = [Part(0, 0, cut)] + ([Part(1, cut, len(text))] if cut < len(text) else [])
     try:
         for i, p in enumerate(parts):

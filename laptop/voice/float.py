@@ -510,6 +510,7 @@ def chime():
         sound = array.array("h", (int(5200 * sum(math.sin(math.tau * f * (i / rate - at)) * math.exp(-26 * (i / rate - at)) * min(1, (i / rate - at) * 300) for f, at in notes if i / rate >= at)) for i in range(int(rate * 0.24))))
         with wave.open(path + ".new", "wb") as w: w.setparams((1, 2, rate, 0, "NONE", "")); w.writeframes(sound.tobytes())
         os.replace(path + ".new", path)
+    import loud; loud.be_heard()
     winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
 
 NAMED = r"^\s*(?:(?:hey|ok|okay|please|now|jarvis|nova|you can|you)[\s,.]+)*"
