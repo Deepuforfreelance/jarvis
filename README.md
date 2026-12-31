@@ -4,7 +4,7 @@ A voice helper for your Windows laptop and your phone. Say "Hey Jarvis", tell it
 
 Built by **Deepu Anurag**.
 
-[![Watch the one-minute video](media/preview.jpg)](https://github.com/Deepuforfreelance/jarvis/blob/main/media/jarvis.mp4)
+[![Watch the one-minute video](media/preview.jpg)](https://deepuforfreelance.github.io/jarvis/media/jarvis.mp4)
 
 Click the picture to watch the one-minute video, with sound.
 
