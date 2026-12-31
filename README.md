@@ -1,0 +1,116 @@
+# Jarvis
+
+A voice helper for your Windows laptop and your phone. Say "Hey Jarvis", tell it what to do, and watch it work.
+
+Built by **Deepu Anurag**.
+
+[![Watch the one-minute video](media/preview.jpg)](https://github.com/Deepuforfreelance/jarvis/raw/main/media/jarvis.mp4)
+
+Click the picture to watch the one-minute video, with sound.
+
+## What it does
+
+**It listens**
+
+- Wakes when you say "Hey Jarvis" or "Jarvis", or press Windows + Shift.
+- Stays awake until you say "Jarvis, take rest".
+- Understands whispers and slow speech, and tidies up what it heard before it acts.
+- Learns the words you use often.
+
+**It works on your laptop**
+
+- Opens apps, clicks and types for you, one step at a time.
+- Shows every step live in a panel at the side of the screen.
+- Asks "Yes or No" before it sends or deletes anything.
+- Works with WhatsApp and Gmail, reads your screen, and can watch and hear your videos.
+- Runs your own routines from one phrase, such as "Good morning".
+
+**It works with Claude**
+
+- Explains Claude's answers out loud, with pictures and subtitles, in every chat.
+- Chat mode sends what you say to your Claude chat. Task mode gets things done on the laptop.
+- Finds what you decided in past chats, and picks the right skill for a job.
+
+**It comes with you**
+
+- Has its own app on your phone, with its own icon and suggested chats.
+- Takes tasks from anywhere, and can be woken or put to rest from the phone.
+- Shows the work live, sends a screenshot of the laptop, and tells you what is new in your other apps.
+- Sends an alert when a job is done or needs your answer.
+- Lets you look through your laptop's camera from the one phone you paired.
+
+**It stays yours**
+
+- Turn off Jarvis's microphone, voice, screen reading, news or camera at any time. This does not touch the microphone for other apps.
+- The camera picture is encrypted, is never saved unless you press Save picture, and the laptop shows a red sign for as long as it is on.
+- Passwords and payments are always left to you.
+
+## What you need
+
+- Windows 10 or 11
+- [Claude Code](https://claude.com/claude-code) and a Claude account
+- Google Chrome
+- Python 3.12 or newer
+- Node.js 22 or newer
+- For the phone app: a free [Supabase](https://supabase.com) project and a free [Vercel](https://vercel.com) account
+
+## Set it up on your laptop
+
+Open PowerShell in the folder where you downloaded this, then run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+Add `-StartWithWindows` if you want Jarvis to be ready each time you sign in. When it is done:
+
+1. Open the `Jarvis` shortcut in the folder `.claude\nova-voice`, inside your user folder. A round icon appears.
+2. Right-click the icon, choose "Set up hearing", and allow the microphone.
+3. Start Claude Code again, so Jarvis also speaks in your chats.
+4. Say "Hey Jarvis".
+
+To get a newer version later, download it and run the same command with `-Update`.
+
+## Set up the phone app
+
+1. Make a free project in Supabase. Copy its address and its **public** key.
+2. Run this with your own values:
+
+   ```powershell
+   node phone/setup.mjs --db https://YOURS.supabase.co --key YOUR_PUBLIC_KEY --email you@example.com
+   ```
+
+3. In Supabase, open the SQL Editor, paste the file `phone/private/database.sql` and run it.
+4. In Supabase, add one user with your email and a strong password. Then turn off new sign-ups.
+5. Run `python phone/web/build.py live` and upload the folder `phone/web/dist-live` to Vercel, with the two settings from `phone/private/vercel-settings.txt`.
+6. Run `node phone/setup.mjs --app https://your-address.vercel.app`, then start Jarvis again.
+7. Open the address on your phone, sign in, and choose "Add to Home screen".
+
+Never share the folder `phone/private`. Git already ignores it.
+
+## Good to know
+
+- **Where your words go.** Hearing uses Chrome's speech service, from Google. The voice uses Microsoft's online voices, through edge-tts. What you ask Claude goes to your own Claude account. The phone app uses your own database.
+- **What it costs.** Jarvis is free. It uses your Claude account, so it counts towards your Claude limits.
+- **It can make mistakes.** It clicks on a real screen, so watch it the first few times. The question before sending or deleting is there for that reason.
+- **Watching videos** needs two extra parts, which the installer does not add: ffmpeg and a Whisper speech model, both in `~/.claude/nova-voice/video`.
+- **The laptop has to be on**, online and unlocked for tasks from the phone.
+- Inside the code Jarvis is still called "nova", its first name.
+
+## Tests
+
+```powershell
+npm install
+python phone/web/build.py test
+python phone/web/test/run.py
+python laptop/voice/test_second.py
+python laptop/voice/test_ears.py
+```
+
+The tests use made-up names and a database that lives only in memory. The camera link needs a real laptop camera, so it is not part of these tests.
+
+## Licence
+
+MIT, © 2026 Deepu Anurag. See [LICENSE](LICENSE). Parts made by others are listed in [THIRD-PARTY.md](THIRD-PARTY.md).
+
+This is a personal project. It is not made or approved by Anthropic, Google, Microsoft or Marvel.

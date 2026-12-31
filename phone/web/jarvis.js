@@ -1,0 +1,194 @@
+/* Outside Claude only: Jarvis, who works the laptop. A request is saved in your own database; Jarvis on the laptop looks there every few seconds and writes back what it does.
+   A request is an item { k:'ask', jv:1, title, st, ctx } so the laptop's key can read and answer it (web/feeds.sql). ctx holds JSON: { jarvis:1, stop, ans:{ q, a } }. */
+(() => {
+const $ = s => document.querySelector(s); let C, esc, text = '', cur = '', timer = 0, spoken = new Set();
+const BALL = '<svg class="jvb" viewBox="-36 -36 72 72" aria-hidden="true"><circle r="34" fill="#061018"/><circle r="33" fill="none" stroke="#9fe8ff" stroke-opacity=".4" stroke-width="2"/><g fill="none" stroke-width="4.5"><path class="ja" d="M23.5 8.600A25 25 0 1 1 13.200-21.200" stroke="#9fe8ff"/><path class="jb" d="M-16-5.800A17 17 0 0 1 16-5.800" stroke="#ffb347"/></g><circle r="6" fill="#fff"/></svg>';
+const I = { mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/>', voice:'<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="on" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/>', bell:'<path d="M6 10a6 6 0 0 1 12 0c0 5 2 6 2 7H4c0-1 2-2 2-7M10 20.500a2.300 2.300 0 0 0 4 0"/>', cam:'<rect x="3" y="6.500" width="12.500" height="11" rx="3"/><path d="m15.500 10.500 5.500-3v9l-5.500-3"/>', write:'<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>', news:'<path d="M4 6.500A2.500 2.500 0 0 1 6.500 4h11A2.500 2.500 0 0 1 20 6.500v7a2.500 2.500 0 0 1-2.500 2.500H11l-5 4v-4a2 2 0 0 1-2-2z"/>', work:'<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.600 5.600l2.900 2.900M15.500 15.500l2.900 2.900M18.400 5.600l-2.900 2.900M8.500 15.500l-2.900 2.900"/>', close:'<path d="M6 6l12 12M18 6 6 18"/>', send:'<path d="M12 19V5.500M6 11.500l6-6 6 6"/>', talk:'<path d="M5 10v4M9 7v10M13 4v16M17 8v8M21 10.500v3"/>', rest:'<path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z"/>', day:'<rect x="4" y="5.500" width="16" height="14.500" rx="3"/><path d="M4 10.500h16M8.500 3.500v4M15.500 3.500v4"/>', mail:'<rect x="3.500" y="5.500" width="17" height="13" rx="3"/><path d="m4.500 7.500 7.500 6 7.500-6"/>', screen:'<rect x="3.500" y="5" width="17" height="11.500" rx="2.500"/><path d="M9 20h6"/>', again:'<path d="M5 12a7 7 0 1 0 2.300-5.200M5 4.500v4h4"/>', next:'<path d="M5 12h13M12.500 6l6 6-6 6"/>', ok:'<path d="m5 12.500 4.500 4.500L19 7.500"/>' };
+const ic = (n, off) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}${off ? '<path class="x" d="M4 4l16 16"/>' : ''}</svg>`;
+const MID = 'jarvis-mode', OWN = !!window.PHONE_CLOUD?.only, AID = OWN ? 'jarvis-alerts-own' : 'jarvis-alerts', CAM = window.JARVIS_CAM, all = () => C.list('ask').filter(x => x.jv && !/^jarvis-(mode|alerts|cam)/.test(x.id)).sort((a, b) => b.sentAt - a.sentAt), live = x => x && (x.st === 'sent' || x.st === 'work');
+const says = x => { try { const r = JSON.parse(x.reply || ''); return r && r.jv ? r : {}; } catch { return {}; } }, ctx = x => { try { return JSON.parse(x.ctx) || {}; } catch { return {}; } };
+const late = x => x.st === 'sent' && Date.now() - x.sentAt > 15000, one = async x => { try { await window.PHONE_SYNC.one?.(x.id); } catch {} };
+const MARK = { done:'<path d="m5 12.500 4.500 4.500L19 7.500"/>', failed:'<path d="M7 7l10 10M17 7 7 17"/>', now:'', todo:'' };
+/* Speaking: a tap on the ball starts it, and when you stop talking the words go to the laptop by themselves. The phone's own speech service finds the words.
+   Where a phone gives web apps no microphone, the keyboard's microphone is used instead, and dictated words also go by themselves. */
+let rec = null, heard = '', quiet = 0, count = 0, isTyped = false, note = '';
+const Ear = () => { let no = 0; try { no = +localStorage.jvnoear || 0; } catch {} return Date.now() - no > 864e5 && (window.SpeechRecognition || window.webkitSpeechRecognition); };
+const hush = () => { clearTimeout(quiet); const r = rec; rec = null; if (r) { r.onresult = r.onend = r.onerror = null; try { r.abort(); } catch {} } };
+const finish = () => { const t = heard; hush(); heard = ''; if (t.trim()) return send(t); cur = ''; note = 'I did not hear anything. Tap the ball and speak.'; redraw(); };
+function hear() {
+  const E = Ear(); if (!E || rec || all().some(live)) return false;
+  stopCount(); window.speechSynthesis?.cancel(); unlock(); heard = note = '';
+  const r = rec = new E(); r.lang = 'en-IN'; r.interimResults = true; r.continuous = !/Android/.test(navigator.userAgent);
+  const wait = ms => { clearTimeout(quiet); quiet = setTimeout(finish, ms); };
+  r.onresult = e => { loud = Date.now(); heard = [...e.results].map(x => x[0].transcript.trim()).filter(Boolean).join(' '); const w = $('#jvw'); if (w) w.textContent = heard; wait(1900); };
+  r.onend = finish;
+  r.onerror = e => {
+    if (e.error === 'no-speech' || e.error === 'aborted') return;
+    hush(); heard = cur = ''; if (e.error === 'network') note = 'No internet, so I could not find the words.';
+    else { try { localStorage.jvnoear = Date.now(); } catch {} note = 'This phone keeps its microphone from the app. Tap the ball again and use the microphone on your keyboard: your words still go by themselves.'; }
+    redraw();
+  };
+  try { r.start(); } catch { hush(); return false; }
+  wait(9000); return true;
+}
+// Dictated words come in whole. One letter typed by hand means the person is writing, and then only Send sends.
+const stopCount = () => { clearInterval(count); count = 0; const m = $('#jvcount'); if (m) m.textContent = ''; };
+function startCount() {
+  stopCount(); let n = 3; const show = () => { const m = $('#jvcount'); if (m) m.textContent = `Sending in ${n}. Tap the words to keep writing.`; }; show();
+  count = setInterval(() => { if (!$('#jvq')) return stopCount(); if (--n > 0) return show(); stopCount(); send($('#jvq').value); }, 1000);
+}
+/* Suggested chats: what fits the time of day, what is going on, and what was asked before. In Chat mode they are for the Claude chat on the laptop. One tap sends one. */
+function ideas(not = '') {
+  const r = lastOf() || {}, J = Array.isArray(r.jobs) ? r.jobs : [], h = new Date().getHours(), L = isChat() ? [['ok', 'What is done so far?'], ['next', 'What should I do next?'], ['news', 'Explain it in simple words'], ['screen', 'Show it to me as a picture'], ['work', 'What is left to do?']]
+    : [...(J.some(j => j.m === 'asks') ? [['work', 'What needs my answer?']] : J.some(j => j.m === 'work') ? [['work', 'What are you working on?']] : []), ...(r.news?.on && r.news.list?.length ? [['news', 'What did I miss?']] : []), ['day', h < 17 ? 'What is on my calendar today?' : 'What is on my calendar tomorrow?'], ['mail', 'Any new emails?'], ['screen', 'What is on my screen?'], ['cam', 'Take a screenshot'], ['news', 'Open WhatsApp'], ['voice', 'Turn the volume down']];
+  const had = new Set([not, ...L.map(x => x[1])].map(t => t.toLowerCase())), mine = []; if (!isChat()) for (const y of all()) { const t = y.title.trim(), k = t.toLowerCase(); if (mine.length < 2 && y.st === 'done' && !ctx(y).chat && t.length > 3 && t.length < 45 && !had.has(k)) { had.add(k); mine.push(['again', t]); } }
+  return [...L.filter(x => x[1] !== not).slice(0, 8), ...mine];
+}
+const sug = not => `<section class="jsug" aria-label="Suggested chats"><h3>Suggested chats</h3><div class="jsugs">${ideas(not).map(([i, t]) => `<button data-a="jvtry" data-i="${i}">${ic(i)}<span>${esc(t)}</span></button>`).join('')}</div></section>`;
+const hint = () => note || (isChat() ? 'Your words go into the Claude chat on your laptop.' : Ear() ? 'Tap the ball and speak. Then your laptop starts.' : 'Ask for anything on your laptop.');
+function now(x) {
+  if (rec) return `<p class="jvw" id="jvw">${esc(heard)}</p><div class="row mid"><button class="red" data-a="jvgo">Send now</button><button data-a="jvquit">Cancel</button></div>`;
+  if (!x) return '';
+  const r = says(x), a = live(x) && r.ask && ctx(x).ans?.q !== r.ask.q ? r.ask : null, S = (Array.isArray(r.steps) ? r.steps : []).filter(s => Array.isArray(s));
+  return `<h2 class="jvh ${x.st === 'done' ? 'was' : ''}">${esc(r.task || x.title)}</h2>${S.length && x.st !== 'done' && !a ? `<ol class="jvs">${S.map(([t, m]) => `<li class="${['done', 'failed', 'now', 'todo', 'act'].includes(m) ? m : 'done'}">${m === 'act' ? '' : `<svg viewBox="0 0 24 24" aria-hidden="true">${MARK[m] || ''}</svg>`}<span>${esc(t)}</span></li>`).join('')}</ol>` : ''}
+${a ? `<div class="jva" role="alert"><b>${esc(a.t)}</b>${a.d ? `<p>${esc(a.d)}</p>` : ''}<div class="row"><button class="red" data-a="jvans" data-v="yes" data-q="${esc(a.q)}">Yes</button><button data-a="jvans" data-v="no" data-q="${esc(a.q)}">No</button></div></div>` : ''}
+${x.st === 'done' ? `<p class="ireply">${esc(r.say || 'Done.')}</p><div class="row mid"><button data-a="jvnew">Ask something else</button></div>` : `<p class="mut">${ctx(x).stop ? 'Stopping…' : late(x) ? 'Your laptop is not answering. Is it on, unlocked and online, with Jarvis running?' : x.st === 'sent' ? 'Reaching your laptop…' : a ? '' : 'Working on your laptop…'}</p><div class="row mid"><button data-a="jvstop" ${ctx(x).stop ? 'disabled' : ''}>Stop</button></div>`}`;
+}
+/* The page. st: rest, hear, work, ask or done. At rest it shows everything on one screen; tab opens one part of it. The parts that change by themselves are in PARTS and are redrawn alone, so nothing jumps. */
+let tab = ''; const st = () => { const L = all(), x = L.find(live) || L.find(y => y.id === cur), r = x ? says(x) : {}; return { x, st:rec ? 'hear' : !x ? 'rest' : x.st === 'done' ? 'done' : live(x) && r.ask && ctx(x).ans?.q !== r.ask.q ? 'ask' : 'work' }; };
+const hello = () => { const h = new Date().getHours(); return h >= 4 && h < 12 ? 'Good morning.' : h >= 12 && h < 17 ? 'Good afternoon.' : 'Good evening.'; };
+const sheet = (k, h) => `<section class="jsheet" data-k="${k}"><button class="jx" data-a="jvtab" data-v="" aria-label="Close">${ic('close')}</button>${h}</section>`, part = (id, tag = 'div', c = '') => `<${tag} id="${id}" class="${c}"></${tag}>`;
+const page = () => {
+  const { x, st:s } = st(), ball = `<button class="jvo ${{ hear:'hears', ask:'asks', work:'busy' }[s] || ''}" data-a="jvfocus" aria-label="${rec ? 'Send what I said' : 'Speak to Jarvis'}"></button>`, cam = CAM ? CAM.html() : '', pic = shotBox();
+  if (tab === 'shot' && !pic || s !== 'rest') tab = '';
+  if (s !== 'rest') return `<h1>Jarvis</h1><div class="jd" data-st="${s}" data-tab=""><div class="jbig">${ball}${part('jvears')}</div><section class="jtalk" id="jvnow" aria-live="polite">${now(x)}</section>${cam && CAM.isOn() ? cam : ''}${s === 'done' ? `${says(x).shot ? `<section class="jcard">${pic}</section>` : ''}${sug(x.title)}` : ''}</div>`;
+  const old = all().filter(y => y.st === 'done').slice(0, 6);
+  return `<h1>Jarvis</h1><div class="jd" data-st="rest" data-tab="${tab}"><div class="jhome">${part('jvstat')}<h2 class="jhi">${hello()}<br>What shall I do?</h2><p class="mut jhint" id="jvnow" aria-live="polite"></p>${part('jvtalk')}${cam}${part('jvsug')}<form class="jform" data-f="jvask"><label for="jvq"><span class="vh">Write to Jarvis</span><textarea id="jvq" rows="1" maxlength="1000" required enterkeyhint="send">${esc(text)}</textarea></label><button class="red">${ic('send')}</button></form><p class="mut" id="jvcount" role="status"></p>
+<div class="jtiles"><button class="jt wide" data-a="jvtab" data-v="now">${part('jvtnow', 'span')}</button><button class="jt" data-a="jvtab" data-v="news" id="jvtn" hidden>${part('jvtnews', 'span')}</button>${pic ? `<button class="jt pic shot" data-a="jvtab" data-v="shot"><img src="data:image/jpeg;base64,${shot().img}" alt=""><b>Laptop screen</b><small>Last screenshot</small></button>` : ''}</div>${part('jvsw', 'div', 'jsw')}</div>
+${sheet('now', `${part('jvlive')}${old.length ? `<h2>Before</h2><ul class="jold">${old.map(y => `<li><b>${esc(y.title)}</b><p class="ireply">${esc(says(y).say || 'Done.')}</p><button class="quiet" data-a="jvdrop" data-id="${esc(y.id)}">Delete</button></li>`).join('')}</ul>` : ''}`)}${sheet('news', part('jvnews'))}${pic ? sheet('shot', pic) : ''}
+<div class="jdock"><button class="jr" data-a="jvwrite" aria-label="Write">${ic('write')}<small>Write</small></button>${ball}${part('jvwake')}</div></div>`;
+};
+/* Active or Rest, from anywhere with internet. One record is used again and again: the phone writes what it wants ('on', 'off', or 'ask' for how it is now), the laptop writes how it is. */
+let shotAt = 0, modeT = 0, modeAt = 0; const mode = () => C.items.get(MID), isChat = () => { const m = mode(), w = wish('talk'); return w ? w === 'chat' : !!m && says(m).talk === 'chat'; }, modeWaits = () => mode()?.st === 'sent' && Date.now() - mode().sentAt < 15000;
+/* What was tapped and not yet answered, one wish for each switch. All of them go together, so a second tap never takes the place of the first; the page shows the wish until the laptop has answered that very question. */
+const wishes = {}, KIND = v => /^mic/.test(v) ? 'mic' : /mute$/.test(v) ? 'voice' : v === 'on' || v === 'off' ? 'on' : v === 'chat' || v === 'task' ? 'talk' : v.replace(/^app(on|off):/, 'app:').replace(/(on|off)$/, ''), wish = k => wishes[k] && Date.now() - wishes[k].at < 15000 ? wishes[k].v : '';
+function heardBack() { const m = mode(); if (m?.st !== 'done' || !Object.keys(wishes).length) return true; const n = says(m).n; if (n != null && n !== ctx(m).n) return false; for (const k in wishes) if (wishes[k].at <= (ctx(m).n || Infinity)) delete wishes[k]; return true; }
+/* Everything about the laptop that the page shows, worked out once. */
+function how() {
+  const m = mode(), r = m ? says(m) : {}, W = wish, busy = modeWaits(), isAway = m?.st === 'sent' && !busy, isMode = !!W('on'), on = isMode ? W('on') === 'on' : !!r.on, known = !!m && ('on' in r || isMode), hasMic = known && 'mic' in r, isMic = !!W('mic'), mic = isMic ? W('mic') === 'micon' : r.mic !== false;
+  const bad = isAway || known && r.locked && !isMode, t = isAway ? 'Your laptop is not answering. Is it on and online?' : isMode ? on ? 'Waking Jarvis…' : 'Putting Jarvis to rest…' : !known ? 'Checking your laptop…' : r.locked ? 'Your laptop is locked. Unlock it to use Jarvis.' : !mic ? 'Laptop microphone off. It still works from here' : on ? 'Active: it listens on your laptop' : 'Resting on your laptop';
+  const ear = isAway ? 'No answer yet' : isMic ? mic ? 'Turning on…' : 'Turning off…' : !mic ? 'Hears nothing' : r.hears ? 'Listening now' : r.name ? 'Hears only its name' : 'On the laptop';
+  // Task: Jarvis does it. Chat: the words go to Claude. The voice switch is for the laptop and this phone together; without an answer from the laptop it is only for this phone.
+  const isVoice = !!W('voice'), muted = !!(isVoice ? W('voice') === 'mute' : known && 'muted' in r ? r.muted : C.set().jvq);
+  return { on:!!(known && on && mic && !isAway), known, t, bad, hasMic, mic, ear, live:r.hears && !isMic, muted, both:known && 'muted' in r, talks:known && 'talk' in r };
+}
+const micB = (h, c) => h.hasMic ? `<button class="${c} jvmic ${!h.mic ? 'off' : h.live ? 'live' : ''}" role="switch" aria-checked="${h.mic}" aria-label="Laptop microphone, only for Jarvis" data-a="jvmic" data-v="${h.mic ? 'micoff' : 'micon'}">${ic('mic', !h.mic)}<b>Mic ${h.mic ? 'on' : 'off'}</b><small>${h.ear}</small></button>` : '';
+const voiceB = (h, c) => `<button class="${c} jvmute ${h.muted ? 'off' : ''}" role="switch" aria-checked="${!h.muted}" aria-label="Jarvis’s voice" data-a="jvvoice">${ic('voice', h.muted)}<b>${h.muted ? 'Muted' : 'Voice on'}</b><small>${h.both ? h.muted ? 'Laptop and phone silent' : 'On laptop and phone' : h.muted ? 'This phone is silent' : 'On this phone'}</small></button>`;
+const PARTS = {
+  jvstat:() => { const h = how(); return `<p class="jstat ${h.bad ? 'bad' : h.on ? 'on' : ''}" role="status"><i></i>${h.t}</p>`; },
+  jvtalk:() => { const c = isChat(); return how().talks ? `<div class="jvseg" role="group" aria-label="What Jarvis does with my words">${[['task', 'Task'], ['chat', 'Chat']].map(([v, n]) => `<button data-a="jvmode" data-v="${v}" aria-pressed="${c === (v === 'chat')}">${n}</button>`).join('')}</div>` : ''; },
+  jvsw:() => { const h = how(); return micB(h, 'jt sm') + voiceB(h, 'jt sm') + tellB(); }, jvears:() => { const h = how(); return micB(h, 'jear') + voiceB(h, 'jear'); },
+  jvsug:() => sug(), jvwake:() => { const h = how(); return `<button class="jr" data-a="jvmode" data-v="${h.on ? 'off' : 'on'}" aria-pressed="${h.on}" aria-label="${h.on ? 'Put Jarvis to rest on my laptop' : 'Wake Jarvis on my laptop'}" ${h.hasMic && !h.mic ? 'disabled' : ''}>${ic(h.on ? 'rest' : 'talk')}<small>${h.on ? 'Rest' : 'Wake'}</small></button>`; },
+  jvtnow:() => `<b>Working on now</b>${jobsList(2)}`, jvtnews:() => newsTile(), jvlive:() => jobsBox(), jvnews:() => newsBox(),
+};
+/* What is being worked on now, and news from the other apps on the laptop. Both come with the answer to the question how Jarvis is, so nothing is kept anywhere but in that one record. */
+const FEW = s => s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min' : Math.floor(s / 3600) + ' h', lastOf = () => { const m = mode(), r = m ? says(m) : {}; if (r.jobs) seenMode = r; return seenMode; }; let seenMode = null;
+const jobsList = max => {
+  const r = lastOf(); if (!r) return '<small>Checking your laptop…</small>'; const J = Array.isArray(r.jobs) ? r.jobs : [], T = { work:'Working', asks:'Needs you', done:'Finished', stopped:'Stopped' };
+  return J.length ? `<ul class="jvjobs">${J.slice(0, max).map(j => `<li class="${T[j.m] ? j.m : 'done'}"><i aria-hidden="true"></i><span><b>${esc(j.t)}</b>${j.s ? `<small>${esc(j.s)}</small>` : ''}</span><em>${T[j.m] || ''}<br>${FEW(Math.max(0, r.now - j.since))}</em></li>`).join('')}</ul>` : `<small>Nothing right now.${max < 9 ? '' : ' When Claude or Jarvis works, you see it here live.'}</small>`;
+}, jobsBox = () => `<h2>Working on now</h2>${jobsList(99)}`;
+const newsTile = () => { const n = lastOf()?.news; if (!n) return ''; const L = Array.isArray(n.list) ? n.list : []; return `<b>News</b>${!n.on ? '<small>Switched off</small>' : `<span class="jnum">${L.length}</span><small>${L.length ? 'Newest from ' + esc(L[0].w || L[0].a) : 'Nothing new'}</small>`}`; };
+const sw = (on, v, t, s) => `<button role="switch" aria-checked="${!!on}" data-a="jvnews" data-v="${esc(v)}"><span><b>${t}</b><small>${s}</small></span><i></i></button>`;
+function newsBox() {
+  const n = lastOf()?.news; if (!n) return ''; const L = Array.isArray(n.list) ? n.list : [], apps = [...new Set([...L.map(x => x.a), ...(n.off || [])])], now = seenMode.now;
+  return `<h2>News from your laptop’s apps</h2><div class="jvtell">${sw(n.on, n.on ? 'newsoff' : 'newson', 'Tell me what is new', n.on ? 'New messages and notifications on your laptop.' : 'Off. Jarvis does not look at them.')}${n.on ? sw(n.words, n.words ? 'wordsoff' : 'wordson', 'Show the words too', n.words ? 'The start of each message comes to this phone.' : 'This phone gets only the app and who it is from.') : ''}</div>${n.why ? `<p class="late">${esc(n.why)}</p>` : ''}
+${n.on ? L.length ? `<ul class="jvnewsl">${L.map(x => `<li><span><b>${esc(x.a)}</b>${x.w ? `<small>${esc(x.w)}${x.x ? ': ' + esc(x.x) : ''}</small>` : ''}</span><em>${FEW(Math.max(0, now - x.at))}</em></li>`).join('')}</ul>` : '<p class="mut">Nothing new.</p>' : ''}${n.on && apps.length ? `<p class="mut">Tap an app to keep it quiet, or to hear from it again.</p><div class="chips">${apps.map(a => { const off = (n.off || []).includes(a); return `<button data-a="jvnews" data-v="${esc((off ? 'appon:' : 'appoff:') + a)}" aria-pressed="${!off}">${esc(a)}${off ? ' (quiet)' : ''}</button>`; }).join('')}</div>` : ''}`;
+}
+// Changes what is on the screen into h, touching only what is different: no part is taken away and put back, so nothing flashes and a finger keeps its place.
+function morph(old, neu) {
+  const A = [...old.childNodes], B = [...neu.childNodes];
+  B.forEach((n, i) => { const o = A[i]; if (!o) return old.append(n); if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) return o.replaceWith(n); if (n.nodeType !== 1) { if (o.data !== n.data) o.data = n.data; return; }
+    for (const a of [...o.attributes]) if (!n.hasAttribute(a.name)) o.removeAttribute(a.name); for (const a of [...n.attributes]) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value); morph(o, n); });
+  A.slice(B.length).forEach(o => o.remove());
+}
+const drawn = new WeakMap(), put1 = (b, h) => { if (drawn.get(b) === h) return; drawn.set(b, h); const t = document.createElement('template'); t.innerHTML = h; morph(b, t.content); }, attr = (e, n, v) => { if (e && e.getAttribute(n) !== v) e.setAttribute(n, v); };
+const drawParts = () => { for (const id in PARTS) { const b = $('#' + id); if (b) put1(b, PARTS[id]()); } const t = $('#jvtn'); if (t && t.hidden !== !newsTile()) t.hidden = !newsTile();
+  const h = $('.jhint'), c = isChat(); if (h && h.textContent !== hint()) h.textContent = hint(); attr($('#jvq'), 'placeholder', c ? 'Write to your Claude chat' : Ear() ? 'Or write what to do' : 'Write, or speak on your keyboard'); attr($('.jform .red'), 'aria-label', c ? 'Send to my Claude chat' : 'Send to my laptop'); CAM?.draw(); };
+const quietHere = q => { if (!!C.set().jvq !== q) C.save({ ...C.set(), jvq:q, id:'settings' }); if (q) window.speechSynthesis?.cancel(); };
+const drawMode = () => { const isTold = heardBack(), m0 = mode(); if (isTold && m0?.st === 'done' && 'muted' in says(m0) && !wish('voice')) quietHere(!!says(m0).muted); drawParts(); };
+function setMode(v) { const n = modeAt = Date.now(), m = mode(); if (v !== 'ask') wishes[KIND(v)] = { v, at:n }; const all = Object.values(wishes).filter(w => n - w.at < 20000).map(w => w.v); C.save({ k:'ask', jv:1, id:MID, title:'Jarvis mode', ctx:JSON.stringify({ jarvis:1, mode:v, n, ...(all.length ? { all } : {}) }), st:'sent', sentAt:Date.now(), reply:m?.reply || '' }); drawMode(); watchMode(); }
+async function watchMode() {
+  clearTimeout(modeT); if (location.hash !== '#jarvis' || document.hidden) return;
+  const m = mode(); if (m?.st === 'sent') await one(m); drawMode(); // drawn every time: the app's own sync may have brought the answer first
+  if (!heardBack()) return setMode('ask'); // that answer was for an older question: ask again, with every wish
+  if (m?.st !== 'sent' && Date.now() - modeAt > (lastOf()?.jobs?.some(j => j.m === 'work' || j.m === 'asks') ? 8000 : 20000)) return setMode('ask');
+  modeT = setTimeout(watchMode, modeWaits() ? 1200 : mode()?.st === 'sent' ? 3000 : 5000);
+}
+/* Alerts when a long job is done. The phone hands its own alert address to the laptop in one record; the laptop then sends through this app's page. */
+let tellNote = '', tellBusy = false; const told = () => { const x = C.items.get(AID); return x ? { x, on:!!says(x).on && !ctx(x).off, waits:x.st === 'sent' } : null; };
+function tellB() {
+  if (window.DEMO || !window.PHONE_ALERTS) return ''; const a = told(), mine = (() => { try { return localStorage.getItem('jarvis-tell'); } catch { return ''; } })(), on = mine && a && (a.on || a.waits && !ctx(a.x).off);
+  return `<button class="jt sm jvtell ${on ? '' : 'off'}" role="switch" aria-checked="${!!on}" aria-label="Alerts on this phone" data-a="jvtell" ${tellBusy ? 'disabled' : ''}>${ic('bell', !on)}<b>Alerts ${on ? 'on' : 'off'}</b><small>${tellBusy ? 'One moment…' : on ? a.waits ? 'Reaching laptop…' : 'Done, or needs you' : 'Tap to get them'}</small></button>${tellNote ? `<p class="jnote" role="status">${tellNote}</p>` : ''}`;
+}
+const drawTell = () => drawParts();
+async function watchTell(n = 0) { const a = told(); if (!a?.waits || n > 12 || location.hash !== '#jarvis') return drawTell(); await one(a.x); if (told()?.waits) return setTimeout(() => watchTell(n + 1), 1500); if (says(told().x).on && !says(told().x).came) tellNote = 'Your laptop has this phone now, but the first alert did not arrive. Check that alerts are allowed for this app.'; drawTell(); }
+async function setTell(on) {
+  tellBusy = true; tellNote = ''; drawTell();
+  try { const g = await window.PHONE_ALERTS.get(); if (g.why) tellNote = on ? g.why : ''; else { C.save({ k:'ask', jv:1, id:AID, title:'Jarvis alerts', ctx:JSON.stringify({ jarvis:1, sub:g.sub, ...(on ? {} : { off:1 }) }), st:'sent', sentAt:Date.now(), reply:'' }); if (on) localStorage.setItem('jarvis-tell', g.sub.endpoint); } if (!on) localStorage.removeItem('jarvis-tell'); }
+  catch (e) { console.warn(e); tellNote = 'That did not work. Check your internet, then try again.'; }
+  tellBusy = false; drawTell(); watchTell();
+}
+/* The newest picture of the laptop's screen. Jarvis writes it into lists/know (jarvisshot) when asked; it is taken away after a day. */
+const S = () => window.PHONE_SYNC, shot = () => { const d = S()?.shot?.(); return d && /^[A-Za-z0-9+/=]+$/.test(d.img || '') ? d : null; };
+const getShot = async () => { const was = shot()?.at; try { await S().one('jarvisshot', 'lists/know'); } catch {} if (shot()?.at !== was) redraw(); };
+let shotFile = null; const shotName = d => 'laptop-' + new Date(d.at).toISOString().slice(0, 16).replace(/[T:]/g, '-') + '.jpg';
+const shotBox = () => { const d = shot(); if (!d) return ''; if (shotFile?.at !== d.at) { try { const b = atob(d.img), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); shotFile = { at:d.at, f:new File([a], shotName(d), { type:'image/jpeg' }) }; } catch { return ''; } }
+  return `<div class="jvshot"><h2>Your laptop’s screen</h2><p class="mut">${esc(new Date(d.at).toLocaleString('en-IN', { day:'numeric', month:'short', hour:'numeric', minute:'2-digit' }))}</p><button class="jvpic" data-a="jvbig" aria-label="Make the picture bigger"><img src="data:image/jpeg;base64,${d.img}" alt="Your laptop’s screen"></button><div class="row"><button data-a="jvsave">Save</button><button data-a="jvtry">Take a new screenshot</button><button class="quiet" data-a="jvshotno">Delete</button></div></div>`; };
+const redraw = () => { if (location.hash !== '#jarvis') return; $('#main').dataset.for = ''; C.render(); };
+// Read aloud with the phone's own voice.
+const voice = () => { const V = window.speechSynthesis?.getVoices?.().filter(v => /^en/i.test(v.lang)) || []; return V.find(v => /ava|samantha|isha|veena|karen|moira|female/i.test(v.name)) || V[0]; };
+const speak = t => { if (C.set().jvq || !window.speechSynthesis) return; const s = new SpeechSynthesisUtterance(t), v = voice(); if (v) { s.voice = v; s.lang = v.lang; } speechSynthesis.cancel(); speechSynthesis.speak(s); };
+const aloud = x => { const r = says(x), k = x.st === 'done' ? x.id + 'end' : r.ask ? r.ask.q : ''; if (x.id !== cur || !k || spoken.has(k)) return; spoken.add(k); speak(x.st === 'done' ? r.say || 'Done.' : r.ask.t); };
+const state = x => x ? [x.id, x.st, x.reply, x.ctx, late(x)].join('|') : ''; let seen = '', gotShot = '';
+async function watch() {
+  clearTimeout(timer); const x = all().find(live); if (x && !document.hidden) await one(x);
+  const y = x ? C.items.get(x.id) : all().find(z => z.id === cur), s = state(y); if (s !== seen) { seen = s; redraw(); } if (y) aloud(y); if (y?.st === 'done' && says(y).shot && says(y).shot !== shot()?.at && gotShot !== y.id) { gotShot = y.id; getShot(); }
+  if (all().some(live)) timer = setTimeout(watch, document.hidden ? 5000 : 1500);
+}
+// An iPhone speaks later only if it began with a tap.
+const unlock = () => { if (!C.set().jvq && window.speechSynthesis) { const s = new SpeechSynthesisUtterance(' '); s.volume = 0; speechSynthesis.speak(s); } };
+function send(t) {
+  stopCount(); hush(); heard = note = ''; isTyped = false;
+  t = t.trim(); if (!t || all().some(live)) return; if (C.P.crisis(t)) return C.dialog(`<h2>This should not wait</h2>${C.HELP}<div class="row"><button data-a="close">Close</button></div>`);
+  document.activeElement?.blur(); unlock();
+  for (const o of all().slice(7)) C.drop(o.id); text = ''; const x = C.save({ k:'ask', jv:1, title:t, ctx:isChat() ? '{"jarvis":1,"chat":1}' : '{"jarvis":1}', st:'sent', sentAt:Date.now() }); cur = x.id; redraw(); watch();
+}
+const put = (x, c) => { C.save({ ...x, ctx:JSON.stringify({ ...ctx(x), ...c }) }); redraw(); watch(); };
+const ACT = {
+  jvsave:async () => { const f = shotFile?.f; if (!f) return; if (navigator.canShare?.({ files:[f] }) && /iPhone|iPad|Android/.test(navigator.userAgent)) { try { return await navigator.share({ files:[f] }); } catch (e) { if (e.name === 'AbortError') return; } } const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); },
+  jvbig:b => { const on = b.classList.toggle('big'); b.setAttribute('aria-label', on ? 'Make the picture smaller' : 'Make the picture bigger'); }, jvshotno:() => { S().noShot(); redraw(); },
+  ...(CAM?.ACT || {}), jvnews:b => setMode(b.dataset.v),
+  jvtell:b => setTell(b.getAttribute('aria-checked') !== 'true'), jvmic:b => setMode(b.dataset.v),
+  jvmode:b => { if (wish(KIND(b.dataset.v)) !== b.dataset.v) setMode(b.dataset.v); },
+  jvtry:b => send(b.textContent), jvwrite:() => { if (tab) ACT.jvtab({ dataset:{ v:'' } }); $('#jvq')?.focus(); }, jvtab:b => { tab = b.dataset.v; const d = $('.jd'); if (!d) return; d.dataset.tab = tab; scrollTo(0, 0); rise(tab ? `.jsheet[data-k=${tab}]` : '.jhome'); $(tab ? `.jsheet[data-k=${tab}] .jx` : '.jtiles [data-a=jvtab]')?.focus({ preventScroll:true }); }, jvgo:finish, jvquit:() => { hush(); heard = ''; redraw(); }, jvfocus:() => { if (rec) return finish(); if (hear()) return redraw(); if (!all().some(live) && cur) { cur = ''; redraw(); } if (tab) ACT.jvtab({ dataset:{ v:'' } }); $('#jvq')?.focus(); }, jvnew:() => { cur = ''; redraw(); $('#jvq')?.focus(); },
+  jvans:b => { const x = all().find(live); if (x && says(x).ask?.q === b.dataset.q) put(x, { ans:{ q:b.dataset.q, a:b.dataset.v } }); },
+  jvstop:() => { const x = all().find(live); if (!x) return; if (x.st === 'sent') { C.drop(x.id); cur = ''; text = x.title; return redraw(); } put(x, { stop:1 }); },
+  jvvoice:b => { const off = b.getAttribute('aria-checked') === 'true'; setMode(off ? 'mute' : 'unmute'); quietHere(off); }, jvdrop:b => { const x = C.items.get(b.dataset.id); C.drop(x.id); redraw(); C.toast('Deleted.', () => { C.save(x); redraw(); }); },
+};
+document.addEventListener('input', e => { if (e.target.id !== 'jvq') return; text = e.target.value; stopCount();
+  if (!text.trim()) isTyped = false; else if (/^delete/.test(e.inputType || '') || (e.data || '').length === 1 && /\S/.test(e.data) || /Paste|LineBreak/.test(e.inputType || '')) isTyped = true;
+  if (!isTyped && text.trim().includes(' ') && e.isTrusted !== false) startCount(); });
+document.addEventListener('pointerdown', e => { if (count) { isTyped = true; stopCount(); } });
+document.addEventListener('keydown', e => { if (e.target.id === 'jvq' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(e.target.value); } });
+// One tap on the ball opens the page and listens, or else has the keyboard up. An iPhone allows that only during the tap, so a small field holds the keyboard until the page is there.
+document.addEventListener('click', e => { if (!e.target.closest?.('a[href="#jarvis"]') || all().some(live)) return; if (hear()) return; const h = document.createElement('input'); h.className = 'jvhold'; h.setAttribute('aria-hidden', 'true'); document.body.append(h); h.focus({ preventScroll:true }); let n = 0; const t = setInterval(() => { const q = $('#jvq'); if (q) q.focus({ preventScroll:true }); if (q && document.activeElement === q || ++n > 40) { clearInterval(t); h.remove(); } }, 50); });
+addEventListener('hashchange', () => { if (location.hash !== '#jarvis') { hush(); heard = ''; stopCount(); tab = note = ''; if (C && !all().some(live)) cur = ''; } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && rec) { hush(); heard = ''; redraw(); } if (!document.hidden && C && all().some(live)) watch(); if (!document.hidden && C && location.hash === '#jarvis') watchMode(); });
+/* What the drawing needs to know: the state, how loud, and how far the work is. The rings jump when a word comes in, and move while the phone speaks. */
+let loud = 0, stWas = 'rest'; const rise = q => { if (!window.JARVIS_DAY.calm.matches) $(q)?.animate([{ opacity:0, transform:'translateY(18px)' }, { opacity:1, transform:'none' }], { duration:420, easing:'cubic-bezier(.2,.9,.3,1)' }); };
+window.JARVIS_DAY.now = () => { const s = $('.jd')?.dataset.st || 'rest', t = performance.now() / 1000, w = Math.abs(Math.sin(t * 5.1) * Math.sin(t * 2.3 + 1)); if (s !== 'work' && s !== 'ask') return { st:s, level:s === 'hear' ? Date.now() - loud < 900 ? .45 + .55 * w : .14 : s === 'done' && window.speechSynthesis?.speaking ? .25 + .6 * w : .08 };
+  const S = (says(all().find(live) || {}).steps || []).filter(x => Array.isArray(x) && x[1] !== 'act'), d = S.filter(x => x[1] === 'done' || x[1] === 'failed').length; return { st:s, part:S.length ? Math.min(1, (d + (d < S.length ? .35 : 0)) / S.length) : null }; };
+const settle = () => { const d = $('#main > .jd'); if (!d) return; window.JARVIS_DAY.place(d.querySelector('.jvo')); drawParts(); if (d.dataset.st !== stWas) { stWas = d.dataset.st; scrollTo(0, 0); rise(stWas === 'rest' ? '.jhome' : '#jvnow'); } };
+window.PHONE_JARVIS = { home:() => `<a class="jvhome" href="#jarvis" aria-label="Ask Jarvis on my laptop">${BALL}</a>` };
+const OS1 = window.OS; window.OS = c => { C = c; esc = c.esc; CAM?.start(c, one, OWN ? 'jarvis-cam-own' : 'jarvis-cam'); const o = OS1(c), f = o.after; o.PAGE.jarvis = page; Object.assign(o.ACT, ACT); Object.assign(o.SUBMIT, { jvask:() => send($('#jvq').value) }); o.after = v => { f(v); if (v === 'jarvis') settle(); if (v === 'jarvis') { clearTimeout(modeT); modeT = setTimeout(() => { if (Date.now() - shotAt > 20000) { shotAt = Date.now(); getShot(); } if (!mode() || mode().st !== 'sent' && Date.now() - modeAt > 20000) setMode('ask'); else watchMode(); }, 250); } if (v === 'jarvis' && all().some(live)) { clearTimeout(timer); timer = setTimeout(watch, 300); } }; return o; };
+})();

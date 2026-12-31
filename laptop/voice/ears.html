@@ -1,0 +1,72 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Jarvis’s ears</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:18px;padding:28px;box-sizing:border-box;text-align:center;background:radial-gradient(circle at 50% 35%,#0d2733,#061018 55%,#03070b);color:#dff7ff;font:17px/1.5 "Segoe UI",sans-serif}h1{color:#fff;margin:0;font-size:30px;line-height:1.1}p{margin:0;max-width:34ch}button{font:600 18px "Segoe UI",sans-serif;padding:14px 26px;border:0;border-radius:4px;background:#ffb347;color:#14100a;cursor:pointer}</style>
+<svg width="112" height="112" viewBox="-36 -36 72 72" aria-hidden="true"><circle r="34" fill="#061018"/><circle r="33" fill="none" stroke="#9fe8ff" stroke-opacity=".4" stroke-width="2"/><g fill="none" stroke-width="4.5"><path d="M23.5 8.600A25 25 0 1 1 13.200-21.200" stroke="#9fe8ff"/><path d="M-16-5.800A17 17 0 0 1 16-5.800" stroke="#ffb347"/></g><circle r="6" fill="#fff"/></svg>
+<h1>Let Jarvis hear you</h1>
+<p>Chrome listens only while Jarvis is awake or you use your shortcut. Your voice goes to Google, which turns it into words.</p>
+<p>When Chrome asks, choose <b>Allow while visiting the site</b>.</p>
+<button id="yes">Allow the microphone</button><p id="tip" role="status"></p>
+<script>
+// Runs unseen once allowed. Waits for "start", "stop" and "cancel" from ears.py, and sends back loudness and words.
+const tell = m => fetch('tell', { method: 'POST', body: JSON.stringify(m) }).catch(() => {})
+// Noise removal takes a whisper for noise, so it stays off and the sound is made louder here instead.
+const quiet = { echoCancellation: true, noiseSuppression: false, autoGainControl: true }
+const isSetup = location.hash === '#setup'
+let mic, loud, box, timer, rec, on = false, before = '', now = '', second = '', nowSecond = ''
+const words = () => (before + ' ' + now).replace(/\s+/g, ' ').trim()
+const end = m => {
+  on = false; clearInterval(timer)
+  mic?.getTracks().forEach(t => t.stop()); box?.close(); mic = loud = box = rec = undefined
+  tell(m ?? { kind: 'end', text: words(), other: (second + ' ' + nowSecond).replace(/\s+/g, ' ').trim() })
+}
+const listen = () => {
+  rec = new webkitSpeechRecognition()
+  rec.lang = 'en-IN'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 3
+  rec.onresult = e => { now = [...e.results].map(r => r[0].transcript).join(' '); nowSecond = [...e.results].map(r => (r[1]?.transcript ? r[1] : r[0]).transcript).join(' '); tell({ kind: 'part', text: words() }) }
+  rec.onerror = e => {
+    if (e.error === 'network') { on = false; tell({ kind: 'error', text: 'No internet, so I can’t find the words' }) }
+    else if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { on = false; tell({ kind: 'need' }) }
+  }
+  // Chrome ends a long talk by itself: carry on until told to stop.
+  rec.onend = () => { before = words(); second += ' ' + nowSecond; now = nowSecond = ''; on ? listen() : end() }
+  rec.start(loud.getAudioTracks()[0])
+}
+const start = async () => {
+  if (mic) return
+  before = now = second = nowSecond = ''; on = true
+  try { mic = await navigator.mediaDevices.getUserMedia({ audio: quiet }) }
+  catch (e) { on = false; tell(e.name === 'NotAllowedError' ? { kind: 'need' } : { kind: 'error', text: 'I can’t reach the microphone' }); return tell({ kind: 'closed' }) }
+  if (!on) return end()
+  box = new AudioContext()
+  const ear = box.createAnalyser(), wave = new Float32Array(ear.fftSize = 2048)
+  const from = box.createMediaStreamSource(mic), rumble = box.createBiquadFilter(), gain = box.createGain(), press = box.createDynamicsCompressor(), out = box.createMediaStreamDestination()
+  rumble.type = 'highpass'; rumble.frequency.value = 100; press.threshold.value = -20; press.ratio.value = 14; press.attack.value = 0.004; press.release.value = 0.2
+  from.connect(ear); from.connect(rumble).connect(gain).connect(press).connect(out); loud = out.stream
+  let peak = 0.05
+  timer = setInterval(() => {
+    ear.getFloatTimeDomainData(wave); const now = Math.sqrt(wave.reduce((s, v) => s + v * v, 0) / wave.length)
+    // Up to 24 times louder for a whisper, and back at once for a loud voice.
+    peak = Math.max(now, peak * 0.985, 0.002); gain.gain.setTargetAtTime(Math.min(24, Math.max(1, 0.12 / peak)), box.currentTime, now >= peak ? 0.01 : 0.3)
+    tell({ kind: 'level', value: now * 32768 })
+  }, 120)
+  listen()
+}
+const stop = () => { on = false; if (rec) { const mine = mic; rec.stop(); setTimeout(() => mic === mine && mine && end(), 4000) } else if (mic) end() }
+const work = async () => {
+  const p = await navigator.permissions.query({ name: 'microphone' })
+  await tell({ kind: p.state === 'granted' ? 'ready' : 'need' })
+  for (;;) {
+    const r = await fetch('next').catch(() => 0)
+    if (!r) return
+    const order = await r.text()
+    if (order === 'start') start(); else if (order === 'stop') stop()
+  }
+}
+if (isSetup) document.getElementById('yes').onclick = async () => {
+  try {
+    (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop())
+    document.getElementById('tip').textContent = 'Done. This window closes by itself.'
+    tell({ kind: 'allowed' })
+  } catch { document.getElementById('tip').textContent = 'Chrome was not allowed. Press the button again and choose Allow.' }
+}
+else work()
+</script></html>

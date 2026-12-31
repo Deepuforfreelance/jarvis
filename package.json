@@ -1,0 +1,8 @@
+{
+  "name": "jarvis",
+  "private": true,
+  "license": "MIT",
+  "author": "Deepu Anurag <deepuanurag3120@gmail.com>",
+  "scripts": { "test": "python phone/web/test/run.py" },
+  "devDependencies": { "@electric-sql/pglite": "^0.3.0" }
+}

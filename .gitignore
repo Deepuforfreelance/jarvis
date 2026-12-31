@@ -1,0 +1,10 @@
+node_modules/
+__pycache__/
+.vercel/
+# Yours alone: keys, addresses and the filled-in database file
+phone/private/
+phone/web/config.json
+phone/web/push.json
+phone/web/dist-*/
+*.db
+.env*
