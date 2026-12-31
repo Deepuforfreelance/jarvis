@@ -6,6 +6,10 @@
 | [edge-tts](https://github.com/rany2/edge-tts) | installed by `install.ps1`, not in this repository | LGPL-3.0 |
 | [PGlite](https://github.com/electric-sql/pglite) | installed by `npm install`, for the tests only | Apache-2.0 or PostgreSQL |
 
+## The video
+
+The music in `media/jarvis.mp4` is by Sascha Ende ("Happy Beats / Business Moves Vol. 1", https://ende.app/en), licensed under CC BY 4.0, shortened and mixed with sounds. It is not covered by this project's MIT licence. Some sound effects are by Kenney (https://kenney.nl, CC0).
+
 ## Geist
 
 Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)
