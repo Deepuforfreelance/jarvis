@@ -6,7 +6,7 @@ Built by **Deepu Anurag**.
 
 [![Watch the launch film](media/preview.jpg)](https://deepuforfreelance.github.io/jarvis/media/jarvis.mp4)
 
-Click the picture to watch the launch film (1 min 40 s, with sound).
+Click the picture to watch the launch film (just under 2 minutes, with sound).
 
 ## What it does
 

@@ -1132,7 +1132,7 @@ class Nova:
             if jobs: title = f"Waiting for you: {jobs[0]['t']}" if jobs[0]["m"] == "asks" else f"Claude is working on {len(jobs)} things" if len(jobs) > 1 else "Claude is working"; words = "\n".join(f"{x['t'][:60]}: {x['s'][:70]}" if x["s"] else x["t"] for x in jobs[:3])
         is_task = self.is_working and self.mood != "hearing" or self.mood in ("ask", "said") or self.is_awake and self.mood == "hearing" and bool(self.reply) and not self.part
         buttons = ("Yes", "No") if self.mood == "ask" else ("Stop",) if self.is_working and self.mood != "hearing" else ("Rest",) if self.is_awake else ("Write",) if self.mood == "said" or words and self.is_over and self.mood == "resting" else ()
-        status = "" if not self.is_awake else "Speaking" if self.is_speaking else "" if self.state != "hearing" else "Listening" if not self.part or self.mood == "hearing" else "“" + ("…" if len(self.part) > 20 else "") + self.part[-20:] + "”"
+        status = "" if not self.is_awake else "Speaking" if self.is_speaking else "" if self.state != "hearing" else "Listening" if not self.part or self.mood == "hearing" else "“" + ("…" + self.part[-20:].split(" ", 1)[-1] if len(self.part) > 20 else self.part) + "”"
         if self.is_awake and self.is_working and self.waiting and not status.startswith("“"): status = f"{len(self.waiting)} waiting"
         elif self.is_working and self.mood == "thinking" and self.began and not status.startswith("“"): status = "%d:%02d" % divmod(int(time.time() - self.began), 60)
         if is_panel:
