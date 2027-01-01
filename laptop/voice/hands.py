@@ -129,11 +129,20 @@ def message(to=""):
     return " ".join(x for x in (f"To {to[:130]}:" if to else "", f"“{words[:150]}”" if words else "") if x)
 def may(question, detail="", act="", name="", to=""):
     """act, name and to let the floating icon see whether the person already ordered exactly this in their own words (orders.py)."""
+    global is_asked; is_asked = True
     if bubble.ask(ask=question, detail=detail, **({"act": act, "name": name, "to": to} if act else {})) != "yes": raise No("The person said no (or did not answer). Do not try another way to do the same thing. Stop and ask what they want.")
+is_asked = False  # whether this very step was asked about already
+def each(question, detail=""):
+    """When the person wants to be asked for everything: also the small steps. In the other levels the icon says yes at once."""
+    global is_asked
+    if is_asked: is_asked = False; return
+    if bubble.ask(ask=question, detail=detail, every=True) != "yes": raise No("The person said no to this step. Do not try it another way. Stop and ask what they want.")
+SAFETY = re.compile(r"\b(firewall|defender|antivirus|real.?time protection|tamper|security|password|passkey|encryption|bitlocker|user account control|uac|permissions?|privacy|remote desktop)\b", re.I)
 def guard(what, where, is_setting=False, to=""):
     """Decides about pressing something with this name, in this window."""
     name = " ".join(what.split())[:80]
     if MONEY.search(name): raise No(f"“{name}” may spend or move money. The person must press it. Leave everything ready and tell them.")
+    if is_setting and SAFETY.search(name): raise No(f"“{name}” is a safety setting of this computer. The person must change it. Show it to them and tell them.")
     if is_setting or not name or ASK.search(name):
         may(f"Press “{name or 'this spot'}” in {where}?", message(to) if re.search(r"send|post|reply|submit|publish|tweet|share|forward", name, re.I) else "", "press" if name and not is_setting else "", name, to)
 
@@ -264,14 +273,16 @@ def click_at(x, y, times=1, is_right=False):
     check(top, True); glide(x, y)
     if u.GetAncestor(u.WindowFromPoint(W.POINT(x, y)), 2) != top: raise No("Something moved. Look again.")
     down, up = (8, 16) if is_right else (2, 4)
-    for _ in range(times): u.mouse_event(down, 0, 0, 0, 0); u.mouse_event(up, 0, 0, 0, 0); time.sleep(0.07)
+    for _ in range(times): u.mouse_event(down, 0, 0, 0, N.MINE); u.mouse_event(up, 0, 0, 0, N.MINE); time.sleep(0.07)
     bubble.tell(at=[x, y]); time.sleep(0.06)
 def place(h):
     parts = title(h).split(" - ")
     if len(parts) > 1 and N.program(h) in ("chrome.exe", "msedge.exe", "firefox.exe", "brave.exe"): parts.pop()  # the site says more than the browser
     return parts[-1][:40] or app(h)
-def press(number, double=False, right=False, to=""):
-    global typed
+def is_slow(): return u.GetForegroundWindow() != seen_in  # a question was answered in another window
+def press(number, double=False, right=False, to="", quiet=False):
+    global typed, is_asked
+    is_asked = False
     if number not in seen: raise No("That is not on the screen now. Look again.")
     o, h = seen[number], seen_in
     a = check(h, True); front(h)
@@ -289,12 +300,14 @@ def press(number, double=False, right=False, to=""):
         if not (o["type"] in ("ListItem", "TreeItem", "TabItem", "DataItem") and a not in SETTINGS and len(o["name"].split()) > 3): guard(both, place(h), a in SETTINGS and o["type"] in ("Button", "CheckBox", "RadioButton", "ComboBox", "Slider"), to)
         # In a folder, opening an item could start a program.
         if double and a == "explorer.exe" and not os.path.splitext(o["name"])[1].lower() in SHOWN: may(f"Open “{o['name'][:80]}”?")
-        front(h)
+    if not quiet: each(f"Press “{o['name'][:80] or 'this spot'}” in {place(h)}?")
+    if is_slow(): front(h)
     same(h); click_at(x, y, 2 if double else 1, right)
     if re.search(r"\bsend\b", o["name"], re.I): typed = ""
     return f'Pressed "{o["name"][:60]}".'
 def point(x, y, what, double=False, to=""):
-    global typed
+    global typed, is_asked
+    is_asked = False
     if not shot: raise No("Use see first.")
     X, Y = int(shot[0] + x / shot[2]), int(shot[1] + y / shot[2])
     top = u.GetAncestor(u.WindowFromPoint(W.POINT(X, Y)), 2); a = check(top, True) if top else ""
@@ -308,6 +321,8 @@ def point(x, y, what, double=False, to=""):
         known = name and len(name) < 60 and o.get("type") in PRESSES
         guard(name if known and not MONEY.search(what) and not re.search(r"send|post|submit|delete|publish", what, re.I) else f"{what} / {name}" if name and name.lower() not in what.lower() and len(name) < 60 else what, place(top), a in SETTINGS, to)
     elif MONEY.search(what) or ASK.search(what): guard(what, place(top), to=to)
+    each(f"Press “{what[:60]}” in {place(top)}?")
+    if u.GetForegroundWindow() != top and top: front(top)
     click_at(X, Y, 2 if double else 1)
     if re.search(r"\bsend\b", what, re.I): typed = ""
     time.sleep(0.4); return picture()
@@ -320,12 +335,15 @@ def type_text(text, number=0, clear=False):
     if number:
         if number not in seen: raise No("That is not on the screen now. Look again.")
         if seen[number]["password"]: raise No("That is a password box. The person must fill it in.")
-        press(number)
+        press(number, quiet=True)
+    global is_asked; is_asked = False
     h, a, o = typing_place()
     if re.search(r"password|passcode|\bpin\b|\botp\b|\bcvv\b|card number|account number|aadhaa?r|\bpan\b", o.get("name", ""), re.I): raise No("That box is for something private. The person must fill it in.")
     if a in EDITORS and "calc" not in a and not NEW.match(title(h)) and (h, title(h)) not in mine:
         may(f"Write into “{title(h)[:80]}”?", "This file was already there.", "write"); mine.add((h, title(h))); front(h)
     if re.match(r"\s*(javascript|data|file|vbscript|chrome|edge|about|shell|ms-[\w-]+)\s*:", text, re.I): raise No("That is not allowed. Use open for addresses.")
+    each(f"Type this in {place(h)}?", f"“{text[:400]}”")
+    if u.GetForegroundWindow() != h: front(h)
     if clear: tap([0x11, 0x41]); time.sleep(0.05)
     bubble.tell(typing=" ".join(text.split())[:140])
     parts = text.replace("\r", "").split("\n")
@@ -341,8 +359,10 @@ def tap(codes):
     wide = {0x25, 0x26, 0x27, 0x28, 0x2E, 0x24, 0x23, 0x21, 0x22}
     N.send([N.Key(kind=1, vk=v, flags=v in wide) for v in codes] + [N.Key(kind=1, vk=v, flags=2 | (v in wide)) for v in reversed(codes)])
 CALM = {"ctrl+" + x for x in ("a", "c", "v", "x", "z", "y", "f", "l", "t", "n", "s", "b", "i", "u", "k", "home", "end", "plus", "minus", "0", "tab", "shift+tab", "1", "2", "3", "4", "5", "6", "7", "8", "9", "r", "e", "g", "p", "o")} | {"esc", "escape", "tab", "shift+tab", "space", "backspace", "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "alt+left", "alt+right", "f2", "f3", "f5", "f11", "shift+enter"}
+MOVES = {"up", "down", "left", "right", "home", "end", "pageup", "pagedown", "tab", "shift+tab", "ctrl+home", "ctrl+end", "ctrl+c", "ctrl+f", "esc", "escape"}  # only look around
 def keys(combo, times=1, to=""):
-    global typed
+    global typed, is_asked
+    is_asked = False
     names = [x.strip() for x in combo.lower().replace("control", "ctrl").replace("page ", "page").split("+")]
     if any(x not in KEYS for x in names): raise No("Those keys are not allowed. The Windows key is left to the person: use open.")
     h, a, o = typing_place(); name = "+".join(names)
@@ -354,6 +374,7 @@ def keys(combo, times=1, to=""):
             else: may(f"Press Enter in {place(h)}? It may send this.", message(to), "enter", "", to); typed = ""
         times = 1
     elif name not in CALM: may(f"Press {name.replace('+', ' + ')} in {place(h)}?", act="" if "delete" in names and len(names) > 1 else "press", name=name.replace("+", " ")); times = 1
+    if name not in MOVES: each(f"Press {name.replace('+', ' + ')} in {place(h)}?")
     if u.GetForegroundWindow() != h: front(h)
     for _ in range(max(1, min(times, 20))): tap([KEYS[x] for x in names]); time.sleep(0.04)
     time.sleep(0.05); return "Done."
@@ -385,6 +406,8 @@ def of_app(name):
     clean = lambda h: re.sub(r"[\u200b-\u200f\u202a-\u202e\ufeff]", "", title(h)).strip()
     return sorted((h for h in windows() if ends.search(clean(h))), key=lambda h: clean(h).lower() != name.lower())
 def open_it(what):
+    global is_asked
+    is_asked = False; each(f"Open {what.strip()[:120]}?"); is_asked = False
     what = what.strip().strip('"'); before = (u.GetForegroundWindow(), title(u.GetForegroundWindow() or 0))
     path = os.path.expandvars(os.path.expanduser(what))
     if "://" not in what and os.path.splitext(what.split("?")[0])[1].lower() in RUNS - {".com"}: raise No("That is a program file, so the person must open it. Programs are opened by their name.")

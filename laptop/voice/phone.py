@@ -26,6 +26,7 @@ class Phone:
         except (OSError, ValueError): return
         import camera
         self.camera = camera.Camera(nova, self.where, self.reply, is_locked, one_job); self.cam_seen = {}
+        self.screen = camera.Camera(nova, self.where, self.reply, is_locked, one_job, camera.SCREEN)
         threading.Thread(target=self.run, daemon=True).start()
     def call(self, name, **body):
         d = self.where["dir"]
@@ -46,7 +47,7 @@ class Phone:
             except Exception as e:  # no internet, or an odd answer: ask less often, but never stop asking
                 if slow == 3: note("could not reach the phone app: " + type(e).__name__)
                 slow = min(30, slow * 2)
-            time.sleep(1 if slow == 3 and (self.id or time.time() < self.soon or self.camera.on or self.camera.is_pairing) else slow)
+            time.sleep(1 if slow == 3 and (self.id or time.time() < self.soon or self.camera.on or self.camera.is_pairing or self.screen.on or self.screen.is_pairing) else slow)
     def look(self):
         asked = {}
         for x in self.call("phone_ideas"):
@@ -58,7 +59,7 @@ class Phone:
             if id == self.id: continue
             if "sub" in c: self.alerts(id, c); continue
             if "cam" in c:  # one record, asked again and again
-                if self.cam_seen.get(id) != x.get("ctx"): self.cam_seen[id] = x.get("ctx"); self.camera.ask(id, c, (x.get("sentAt") or 0) / 1000)
+                if self.cam_seen.get(id) != x.get("ctx"): self.cam_seen[id] = x.get("ctx"); (self.screen if "screen" in id else self.camera).ask(id, c, (x.get("sentAt") or 0) / 1000)
                 continue
             if c.get("mode"): self.mode(id, c, (x.get("sentAt") or 0) / 1000); continue
             age = time.time() - (x.get("sentAt") or 0) / 1000
@@ -106,9 +107,16 @@ class Phone:
         n, w = self.nova, getattr(self.nova, "news", None)
         news = w.for_phone() if w else {}
         while w and len(json.dumps([w.jobs(), news], ensure_ascii=False)) > 2400 and news["list"]: news["list"].pop()  # the database takes at most 4000 letters
-        self.reply(id, "done", **({"n": c["n"]} if isinstance(c.get("n"), int) else {}), **({"jobs": w.jobs(), "news": news, "now": int(time.time())} if w else {}), talk=n.choices.get("mode", "task"), muted=bool(n.choices.get("mute", False)), mic=bool(n.has_mic), hears=n.state == "hearing", name=bool(n.wake), on=bool(self.nova.is_awake), busy=bool(self.nova.is_working), locked=bool(self.is_locked()))
+        self.reply(id, "done", **({"n": c["n"]} if isinstance(c.get("n"), int) else {}), **({"jobs": w.jobs(), "news": news, "now": int(time.time())} if w else {}), **({"ask": self.question(n.asking)} if n.asking else {}), asks=n.level_of_asking, talk=n.choices.get("mode", "task"), muted=bool(n.choices.get("mute", False)), mic=bool(n.has_mic), hears=n.state == "hearing", name=bool(n.wake), on=bool(self.nova.is_awake), busy=bool(self.nova.is_working), locked=bool(self.is_locked()))
+    def question(self, a): return {"q": self.name(a), "t": a["question"][:240], "d": a["detail"][:500]}
     def switch(self, want, is_late):
         n = self.nova
+        m = re.fullmatch(r"ans:([\w.-]{1,60}):(yes|no)", want)  # the pop-up's answer, also for work that was started at the laptop
+        if m:
+            if n.asking and m[1] == self.name(n.asking): note(f"answer from the phone: {m[2]}"); n.answer(m[2])
+            return
+        if want == "halt" and not is_late: n.stop(); return note("stopped from the phone")
+        if want.startswith("level:") and not is_late and want[6:] != n.level_of_asking: note(f"asks: {n.set_level(want[6:], True, 'the phone')}"); return
         if want in ("on", "off") and not is_late: note(f"button {want} -> {self.nova.far_mode(want == 'on')}")
         if want in ("micon", "micoff") and not is_late: note(f"microphone {want} -> {n.mic(want == 'micon')}")
         if want in ("chat", "task") and not is_late and want != n.choices.get("mode", "task"): n.set_mode(want); note(f"mode from the phone: {want}")

@@ -11,36 +11,38 @@ const tell = m => fetch('tell', { method: 'POST', body: JSON.stringify(m) }).cat
 // Noise removal takes a whisper for noise, so it stays off and the sound is made louder here instead.
 const quiet = { echoCancellation: true, noiseSuppression: false, autoGainControl: true }
 const isSetup = location.hash === '#setup'
-let mic, loud, box, timer, rec, on = false, before = '', now = '', second = '', nowSecond = ''
+let mic, loud, box, timer, rec, on = false, before = '', now = '', second = '', nowSecond = '', more = ['', '', ''], nowMore = ['', '', '']
+const nth = (e, i) => [...e.results].map(r => (r[i]?.transcript ? r[i] : r[0]).transcript).join(' ')
 const words = () => (before + ' ' + now).replace(/\s+/g, ' ').trim()
 const end = m => {
   on = false; clearInterval(timer)
   mic?.getTracks().forEach(t => t.stop()); box?.close(); mic = loud = box = rec = undefined
-  tell(m ?? { kind: 'end', text: words(), other: (second + ' ' + nowSecond).replace(/\s+/g, ' ').trim() })
+  tell(m ?? { kind: 'end', text: words(), other: (second + ' ' + nowSecond).replace(/\s+/g, ' ').trim(), more: more.map((m, i) => (m + ' ' + nowMore[i]).replace(/\s+/g, ' ').trim()) })
 }
 const listen = () => {
   rec = new webkitSpeechRecognition()
-  rec.lang = 'en-IN'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 3
-  rec.onresult = e => { now = [...e.results].map(r => r[0].transcript).join(' '); nowSecond = [...e.results].map(r => (r[1]?.transcript ? r[1] : r[0]).transcript).join(' '); tell({ kind: 'part', text: words() }) }
+  rec.lang = 'en-IN'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 5
+  rec.onresult = e => { now = [...e.results].map(r => r[0].transcript).join(' '); nowSecond = nth(e, 1); nowMore = [2, 3, 4].map(i => nth(e, i)); tell({ kind: 'part', text: words() }) }
   rec.onerror = e => {
     if (e.error === 'network') { on = false; tell({ kind: 'error', text: 'No internet, so I can’t find the words' }) }
     else if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { on = false; tell({ kind: 'need' }) }
   }
   // Chrome ends a long talk by itself: carry on until told to stop.
-  rec.onend = () => { before = words(); second += ' ' + nowSecond; now = nowSecond = ''; on ? listen() : end() }
+  rec.onend = () => { before = words(); second += ' ' + nowSecond; more = more.map((m, i) => m + ' ' + nowMore[i]); nowMore = ['', '', '']; now = nowSecond = ''; on ? listen() : end() }
   rec.start(loud.getAudioTracks()[0])
 }
 const start = async () => {
   if (mic) return
-  before = now = second = nowSecond = ''; on = true
+  before = now = second = nowSecond = ''; more = ['', '', '']; nowMore = ['', '', '']; on = true
   try { mic = await navigator.mediaDevices.getUserMedia({ audio: quiet }) }
   catch (e) { on = false; tell(e.name === 'NotAllowedError' ? { kind: 'need' } : { kind: 'error', text: 'I can’t reach the microphone' }); return tell({ kind: 'closed' }) }
   if (!on) return end()
   box = new AudioContext()
   const ear = box.createAnalyser(), wave = new Float32Array(ear.fftSize = 2048)
-  const from = box.createMediaStreamSource(mic), rumble = box.createBiquadFilter(), gain = box.createGain(), press = box.createDynamicsCompressor(), out = box.createMediaStreamDestination()
-  rumble.type = 'highpass'; rumble.frequency.value = 100; press.threshold.value = -20; press.ratio.value = 14; press.attack.value = 0.004; press.release.value = 0.2
-  from.connect(ear); from.connect(rumble).connect(gain).connect(press).connect(out); loud = out.stream
+  const from = box.createMediaStreamSource(mic), rumble = box.createBiquadFilter(), hum = box.createBiquadFilter(), gain = box.createGain(), press = box.createDynamicsCompressor(), out = box.createMediaStreamDestination()
+  // Room noise sits low. Measured with far, quiet voices in noise: cut below 220 twice, and much more of them is understood.
+  rumble.type = hum.type = 'highpass'; rumble.frequency.value = hum.frequency.value = 220; press.threshold.value = -20; press.ratio.value = 14; press.attack.value = 0.004; press.release.value = 0.2
+  from.connect(ear); from.connect(rumble).connect(hum).connect(gain).connect(press).connect(out); loud = out.stream
   let peak = 0.05
   timer = setInterval(() => {
     ear.getFloatTimeDomainData(wave); const now = Math.sqrt(wave.reduce((s, v) => s + v * v, 0) / wave.length)

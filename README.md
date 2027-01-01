@@ -23,7 +23,9 @@ Click the picture to watch the launch film (just under 2 minutes, with sound).
 - Opens apps, clicks and types for you, one step at a time.
 - Shows every step live in a slim bar at the edge of the screen, which moves away when Jarvis needs that spot.
 - Takes more words while it works. Say or write them, and they join the job.
-- Asks "Yes or No" before it sends or deletes anything.
+- Lets you choose how much it asks: for everything, for an important yes (sending, deleting), or not at all with Full control. Say it, or pick it on the phone.
+- Stays awake until you tell it to rest, and starts itself again if it ever stops.
+- Learns the names and words you use, so it mishears them less.
 - Works with WhatsApp and Gmail, reads your screen, and can watch and hear your videos.
 - Runs your own routines from one phrase, such as "Good morning".
 - Sets reminders and timers, and does the last job once more when you say "do that again".
@@ -48,12 +50,13 @@ Click the picture to watch the launch film (just under 2 minutes, with sound).
 - Keeps your earlier requests, each with a "Do it again" button.
 - Shows the work live, sends a screenshot of the laptop, and tells you what is new in your other apps.
 - Sends an alert when a job is done or needs your answer.
-- Lets you look through your laptop's camera from the one phone you paired.
+- Shows your laptop's screen live, also while Jarvis works, and lets you look through its camera. Only the phone you paired can see them.
+- Brings a question in front of everything when it needs you. The rest stays grey until you answer.
 
 **It stays yours**
 
 - Turn off Jarvis's microphone, voice, screen reading, news or camera at any time. This does not touch the microphone for other apps.
-- The camera picture is encrypted, is never saved unless you press Save picture, and the laptop shows a red sign for as long as it is on.
+- The live screen and the camera picture are encrypted. They are never saved unless you press Save picture, and the laptop shows a red sign for as long as they are on. The live screen hides itself while a password program is open.
 - Passwords and payments are always left to you.
 
 ## What you need
@@ -118,7 +121,7 @@ python laptop/voice/test_second.py
 python laptop/voice/test_ears.py
 ```
 
-The tests use made-up names and a database that lives only in memory. The camera link needs a real laptop camera, so it is not part of these tests.
+The tests use made-up names and a database that lives only in memory. The live screen and camera need a real laptop, so it is not part of these tests.
 
 ## Licence
 

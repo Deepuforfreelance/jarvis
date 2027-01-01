@@ -79,6 +79,12 @@ def is_call(line, is_up=False):
     if words not in SURE or float(sure or 0) < SURE[words]: return False
     return words not in ALIKE or (is_up or float(quiet or 9) >= QUIET[words]) and (guesses == "?" and float(sure) > 0.9 or alike(guesses, words) >= ALIKE[words])
 
+def is_sure(line):
+    """A call so clear that the microphone stays open until it is told to rest; and a "take rest" that needs nobody else to have heard it."""
+    words, sure, quiet, guesses = (line.strip().split("~") + ["", "", ""])[:4]; sure = float(sure or 0)
+    if words == "jarvis take rest": return sure >= 0.8
+    return sure >= (0.75 if words == "hey jarvis" else 0.92) and alike(guesses, words) >= 0.5
+
 class Wake:
     """Calls back when it is called, until it is closed."""
     def __init__(self, called):
@@ -91,7 +97,7 @@ class Wake:
                 if not self.is_on: p.kill()
                 for line in p.stdout:
                     if line.strip() == "ready": self.is_ready = True; self.awake(self.is_up)
-                    elif "~" in line and self.is_on and is_call(line, self.is_up): self.called(line.startswith("jarvis take rest"))
+                    elif "~" in line and self.is_on and is_call(line, self.is_up): self.called(line.startswith("jarvis take rest"), is_sure(line))
             except (OSError, ValueError): pass
             self.is_ready = False
             for _ in range(20):

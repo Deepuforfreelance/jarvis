@@ -23,6 +23,6 @@ def side(port, jobs):
 page = 'all Jarvis checks passed'
 with concurrent.futures.ThreadPoolExecutor(2) as pool:
     a = pool.submit(side, 4798, [('the page, 375 wide', ['test/jarvis.js', '375'], 160, page)])
-    b = pool.submit(side, 4799, [('who can read what', ['test/rules.js'], 40, 'all rules hold'), ('the app', ['test/app.js'], 90, 'all Jarvis app checks passed'), ('every screen, and using it while it works', ['test/look.js', '4799', '9391', 'own', '360x640'], 90, 'errors []'), ('the page, 326 wide', ['test/jarvis.js', '326'], 160, page)])
+    b = pool.submit(side, 4799, [('who can read what', ['test/rules.js'], 40, 'all rules hold'), ('the app', ['test/app.js'], 90, 'all Jarvis app checks passed'), ('the questions, and how much it asks', ['test/live.js'], 90, 'all live checks passed'), ('opening, sheets and fast taps', ['test/open.js', '4799'], 60, 'all opening checks passed'), ('every screen, and using it while it works', ['test/look.js', '4799', '9391', 'own', '360x640'], 90, 'errors []'), ('the page, 326 wide', ['test/jarvis.js', '326'], 160, page)])
     a.result(); b.result()
 print('ALL PASSED' if not bad else 'FAILED: ' + ', '.join(bad)); sys.exit(1 if bad else 0)

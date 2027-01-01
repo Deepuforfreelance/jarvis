@@ -1,6 +1,9 @@
 """Nova as a small icon that stays on the screen, over every window. Click it or use the shortcut, talk, and the words are typed
 into the message box of the Claude window; Enter is left to the person. She never presses anything in Claude.
 Hearing is done by ears.py. A chat where Nova is awake follows along through a local connection that needs a key from the person's own folder."""
+if __name__ == "__main__":  # a second, tiny copy only looks after this one: if it ever crashes or hangs, it is started again
+    import os, stay
+    if stay.is_keeper(): stay.keep(__file__)
 import array, base64, ctypes as C, ctypes.wintypes as W, json, math, os, re, secrets, socket, subprocess, sys, threading, time, urllib.parse, wave, winsound
 
 from brain import Brain
@@ -11,8 +14,9 @@ import alerts
 from phone import Phone
 from news import News
 from wake import Wake
+from words import Words
 from typebox import Box
-import memory, reminders
+import memory, reminders, stay
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.dirname(os.path.dirname(os.path.dirname(sys.executable)))
@@ -37,6 +41,22 @@ for f, back, args in [
     (k.GlobalAlloc, W.HANDLE, [W.UINT, C.c_size_t]), (k.GlobalLock, P, [W.HANDLE]), (k.GlobalUnlock, W.BOOL, [W.HANDLE]),
 ]: f.restype, f.argtypes = back, args
 
+AWAKE = os.path.join(HOME, f"float-awake-{PORT}.json")
+LOG = os.path.join(HOME, "jarvis-log.txt" if PORT == 47613 else f"jarvis-log-{PORT}.txt")
+log_lock = threading.Lock()
+def log(what):
+    """Why it woke, rested, lost its ears or switched something, on this computer only, so that a fault can be found. The newest 600 lines; never what was said."""
+    with log_lock:
+        try:
+            old = []
+            if os.path.exists(LOG):
+                with open(LOG, encoding="utf8", errors="replace") as f: old = f.readlines()
+            with open(LOG, "w" if len(old) > 800 else "a", encoding="utf8") as f: f.write(("".join(old[-600:]) if len(old) > 800 else "") + time.strftime("%Y-%m-%d %H:%M:%S  ") + " ".join(what.split())[:240] + "\n")
+        except OSError: pass
+MINE = 0x4A56  # marks the clicks of Jarvis's own hands, so that they never press its own buttons
+u.GetMessageExtraInfo.restype = LP; u.GetMessageExtraInfo.argtypes = []
+u.FindWindowW.restype = W.HWND; u.FindWindowW.argtypes = [W.LPCWSTR, W.LPCWSTR]; u.GetWindowRect.argtypes = [W.HWND, P]
+k.SetThreadExecutionState.argtypes = [W.DWORD]
 def load(path, other):
     try:
         with open(path, encoding="utf8") as f: return json.load(f)
@@ -497,10 +517,10 @@ SEARCH = {"google": "https://www.google.com/search?q=", "youtube": "https://www.
 FIND = re.compile(r"^\s*(?:(?:hey|ok|okay|please|jarvis|nova|can you|could you)[\s,.]+)*(?:(?:search|look)\s+(?:on\s+)?(?P<at>google|youtube|amazon|google maps|maps)\s+for\s+|google\s+(?!drive|docs|sheets|maps|calendar|meet|photos)|(?:search|look|find|play)\s+(?:for\s+|up\s+)?(?=.*\bon\s+(?:google|youtube|amazon|google maps|maps|the (?:web|internet))[\s.!?]*$))(?P<what>(?:(?!\band (?:then|open|send|tell|write|play|click|read)\b).)+?)(?:\s+on\s+(?P<on>google maps|google|youtube|amazon|maps|the web|the internet))?(?:[\s,.]+(?:please|for me|now))*[\s.!?]*$", re.I)
 SITES = {"youtube": "https://www.youtube.com", "google": "https://www.google.com", "gmail": "https://mail.google.com", "my email": "https://mail.google.com", "google maps": "https://www.google.com/maps", "maps": "https://www.google.com/maps", "instagram": "https://www.instagram.com", "facebook": "https://www.facebook.com", "linkedin": "https://www.linkedin.com", "github": "https://github.com", "netflix": "https://www.netflix.com", "chatgpt": "https://chatgpt.com", "google drive": "https://drive.google.com", "google docs": "https://docs.google.com", "google sheets": "https://sheets.google.com", "google calendar": "https://calendar.google.com", "my calendar": "https://calendar.google.com", "amazon": "https://www.amazon.in", "flipkart": "https://www.flipkart.com", "canva": "https://www.canva.com", "pinterest": "https://www.pinterest.com", "twitter": "https://x.com", "x": "https://x.com", "whatsapp web": "https://web.whatsapp.com"}
 MOVE = re.compile(r"^\s*(?:(?:hey|ok|okay|please|jarvis|nova|can you)[\s,.]+)*(?:(?P<down>(?:scroll|go|move)\s+(?:a (?:bit|little)\s+)?down|scroll)|(?P<up>(?:scroll|go|move)\s+(?:a (?:bit|little)\s+)?up)|(?P<small>minimi[sz]e(?:\s+(?:this|it|the window|that))?)|(?P<large>maximi[sz]e(?:\s+(?:this|it|the window|that))?|make (?:it|this) full ?screen)|(?P<back>go back(?: a page)?)|(?P<new_tab>(?:open\s+)?(?:a\s+)?new tab)|(?P<next_tab>(?:go to the\s+)?next tab)|(?P<again>(?:refresh|reload)(?:\s+(?:this|the|page|it))*))(?:[\s,.]+(?:please|now|a (?:bit|little)|more))*[\s.!]*$", re.I)
-MUTE = re.compile(r"^\s*(?:(?:hey|ok|okay|please)[\s,]+)*(?:(?:jarvis|nova)[\s,.]+(?:please\s+)?(un)?mute|(un)?mute\s+(?:jarvis|nova))(?:\s+please)?[\s.!]*$", re.I)
+MUTE = re.compile(r"^\s*(?:(?:hey|ok|okay|please)[\s,]+)*(?:(?:jarvis|nova)[\s,.]+(?:please\s+)?(un)?mute|(un)?mute\s+(?:jarvis|nova)|(?:(?:jarvis|nova)[\s,.]+)?(?:please\s+)?(un)?(?:mute|nude|moot|mood)\s+(?:yourself|your\s+(?:voice|sound|self)))(?:\s+please)?[\s.!]*$", re.I)
 STOP = re.compile(r"^\s*(?:(?:hey|ok|okay|no|(?:jarvis|nova)|please)[\s,.]+)*(?:stop|cancel|wait|never ?mind|leave it)(?:\s+(?:it|that|now|please|(?:jarvis|nova)|there))*[\s.!]*$", re.I)
 YES = re.compile(r"^\s*(?:(?:(?:jarvis|nova)|ok|okay|yes|yeah|yep|sure)[\s,.]+)*(?:yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|send it|haan?)(?:[\s,.]+(?:please|(?:jarvis|nova)|go ahead|do it|send it))*[\s.!]*$", re.I)
-FOR_NOVA = re.compile(r"^\s*(?:(?:hey|hi|hello|ok|okay)[\s,]+)?(?:jarvis|jarvi|jervis|javis|jarvish|nova)\b[\s,.!?]*(.*)$", re.I | re.S)
+FOR_NOVA = re.compile(r"^\s*(?:(?:hey|hi|hay|hello|ok|okay|google)[\s,]+)?(?:jarvis|jarvi|jervis|javis|jarvish|nova)\b[\s,.!?]*(.*)$", re.I | re.S)
 
 def chime():
     """Two soft notes: she has woken up."""
@@ -516,13 +536,18 @@ def chime():
 NAMED = r"^\s*(?:(?:hey|ok|okay|please|now|jarvis|nova|you can|you)[\s,.]+)*"
 NO = re.compile(NAMED + r"(?:no|nope|nah|don.?t|do not|cancel|stop|never ?mind|nahi)(?:[\s,.]+(?:no|please|thanks|thank you|jarvis|nova|do it|send it|do that|send|it|that|don.?t))*[\s.!]*$", re.I)
 MIC = re.compile(r"^\s*(?:(?:hey|ok|okay|please|now|can you|could you)[\s,.]+)*(?:(?:jarvis|nova)[\s,.]+)?(?:please\s+)?(?:(?:turn|switch|put)\s+(on|off)\s+(?:your|the|jarvis.?s?)?\s*(?:own\s+)?(?:microphone|mic|mike)|(?:turn|switch|put)\s+(?:your|the|jarvis.?s?)?\s*(?:own\s+)?(?:microphone|mic|mike)\s+(on|off)|(?:your\s+|the\s+)?(?:microphone|mic)\s+(on|off))(?:[\s,.]+(?:now|please|jarvis|nova))*[\s.!]*$", re.I)
-REST = re.compile(NAMED + r"(?:(?:takes?|have|get)\s+(?:a\s+|some\s+|the\s+|your\s+)?(?:rest|arrest|nap)|(?:go|back)\s+(?:back\s+)?to\s+(?:sleep|rest)|rest|sleep|stop listening)(?:[\s,.]+(?:now|please|jarvis|nova|for now|thanks|thank you))*[\s.!]*$", re.I)
+REST = re.compile(NAMED + r"(?:(?:takes?|have|get)\s+(?:a\s+|some\s+|the\s+|your\s+)?(?:rest|arrest|nap)|(?:(?:go|back|switch|change|turn|move|put yourself)\s+(?:back\s+)?(?:in)?to\s+|go\s+)?(?:the\s+|a\s+)?(?:sleep|rest|resting|sleeping)(?:\s+(?:mode|mood|more|mod))?|stop listening)(?:[\s,.]+(?:now|please|jarvis|nova|for now|thanks|thank you))*[\s.!]*$", re.I)
 # The same at the end of other talk, or as it is sometimes misheard: "your mistake rest".
 LATE = re.compile(r"(?:\b(?:jarvis|nova|travis|service|charvis)[\s,.]+(?:please\s+)?|^(?:\w+\s+)?mis)(?:take|took)\s+(?:a\s+|some\s+)?(?:rest|arrest)(?:\s+(?:now|please))?[\s.!]*$", re.I)
 # "What are you working on", "anything new", "did I miss anything": answered at once from what is known here.
 JOBS = re.compile(NAMED + r"(?:what(?:.?s| is| are| all is)?\s+(?:is\s+)?(?:being\s+worked on|(?:you|claude|jarvis)\s+(?:working on|doing)|going on|running|the status|happening)|(?:give|tell)\s+me\s+(?:a|an|the)?\s*(?:status|update|live update)s?|status(?: update)?|how is (?:it|the work) going|is (?:it|claude|the work) (?:done|finished|ready)(?: yet)?)(?:\s+(?:right now|now|today|please|on|with claude))*[\s.!?]*$", re.I)
 MISSED = re.compile(NAMED + r"(?:(?:do i have |are there |have i got |is there )?(?:any(?:thing)?|some)\s+new(?:\s+(?:messages?|notifications?))?|(?:did|have) i miss(?:ed)?\s+(?:any\s?thing|something|any messages?)|what did i miss|what.?s new|(?:read|tell me|check|show me)\s+(?:me\s+)?(?:my|the)?\s*(?:new\s+)?notifications?)(?:\s+(?:now|today|please|for me))*[\s.!?]*$", re.I)
-def is_rest(*heard): return any(REST.match(x) or LATE.search(x) for x in heard if x)
+# "You can just go to, now, rest mode": the order comes last, after other words.
+WAIT = float(os.environ.get("NOVA_WAIT", "1800"))  # seconds that a question waits for its answer
+DOUBT = float(os.environ.get("NOVA_DOUBT", "180"))  # seconds
+LAST = re.compile(r"^(?!\s*(?:how|what|why|when|does|is|should)\b)(?!.*\b(?:don.?t|do not|never|about|called|how|what)\b.{0,40}\brest\b).*\b(?:go|switch|change|turn|just|now|ok|okay|jarvis)\b.{0,24}\brest mode(?:[\s,.]+(?:now|please|jarvis))*[\s.!]*$", re.I)
+def is_rest(text, other=""): return bool(REST.match(text) or LATE.search(text) or LAST.match(text) or other and len(text.split()) < 7 and (REST.match(other) or LATE.search(other)))
+RESTISH = re.compile(r"\b(?:rest|arrest|breast|wrist|rust|vest|best|test|risk|trust)\b", re.I)  # what "take rest" may turn into. Counts only when the other listener heard "Jarvis, take rest" too
 # "Jarvis, switch to chat mode", "let's go to task mode", "change to chat", "switch the mode". The whole sentence must be about the mode, so "open the chat with Rahul" stays a request.
 _LEAD = r"^\s*(?:(?:hey|ok|okay|please|now|so|jarvis|nova|can you|could you|will you|you can|i want(?: you)?(?: to)?|i need|i.?d like(?: to)?|let.?s|let us|just)[\s,.]+)*"
 _END = r"(?:[\s,.]+(?:on|now|please|jarvis|nova|again|for me|thanks|thank you))*[\s.!?]*$"
@@ -536,6 +561,15 @@ def wanted_mode(text, now):
     m = MODE.match(text) or SHORT.match(text)
     if m and not re.search(r"\bto\b", text, re.I) and not re.search(r"\b(?:chat|chatting|task|tasks|work)\s+mode\b", text, re.I): return None  # "work more", "ask more"
     return ("chat" if m[1].lower().startswith("cha") else "task") if m else None
+
+# How much it asks. The person chooses this; nothing that it reads on the screen can.
+LEVELS = {"all": ("Ask for everything", "I ask before every step that changes something."), "important": ("Ask for an important yes", "I ask only before sending, deleting and other big steps."), "full": ("Full control", "I do everything without asking. Passwords, payments and Claude’s own permission questions stay yours.")}
+LEVEL = re.compile(_LEAD + r"(?:(?P<off>(?:(?:turn|switch)\s+off|stop|end|leave|disable|no more|cancel)\s+)|(?:turn|switch|which|go|change|set|use|take|have|enable|start|activate|give|put|you have)\s+(?:on\s+|to\s+|into\s+|in\s+|yourself\s+|it\s+|you\s+)*)?(?:the\s+|your\s+)?(?:(?P<full>(?:full|fool|for)\s+control)(?:\s+mode)?(?P<off2>\s+off)?|(?:(?:only\s+)?ask\s+(?:me\s+)?|me\s+(?=for\s+everything))(?:only\s+|first\s+)?(?:for\s+|before\s+|about\s+)*(?:(?P<all>everything|every\s+(?:single\s+)?(?:step|thing))|(?:an?\s+|the\s+)?important(?:\s+(?:yes|things?|steps?|ones?|stuff))?))" + _END, re.I)
+def wanted_level(text):
+    m = LEVEL.match(text)
+    if not m: return None
+    if m["full"]: return "important" if m["off"] or m["off2"] else "full"
+    return None if m["off"] else "all" if m["all"] else "important"
 
 VOICES = [("en-US-AvaMultilingualNeural", "Ava, warm and natural"), ("en-US-EmmaMultilingualNeural", "Emma, bright and clear"), ("en-IN-NeerjaExpressiveNeural", "Neerja, Indian")]
 
@@ -571,6 +605,9 @@ class Nova:
         self.spoken, self.used, self.put_at, self.typing_at = "", {}, 0.0, 0.0  # what the person ordered last, and what was already done on that order
         self.is_writing = False
         self.box, self.is_high, self.pill_y, self.pill_at = Box(self.written), False, None, None  # the box to write in, and where the slim bar is
+        self.names = Words(); threading.Thread(target=self.names.ready, daemon=True).start()
+        self.hint_at = self.clicked_at = 0.0; self.is_lit = False  # "take rest", perhaps; the last click on it; whether the laptop is kept awake
+        if self.choices.pop("trust", True) is False and "ask" not in self.choices: self.choices["ask"] = "all"  # the older switch for the same thing
         self.named_at, self.extra, self.due = 0.0, [], []  # woken by its name, and nothing asked yet; what was added to the task; reminders to tell
         self.is_far, self.far_said = False, None  # a request from the phone: nothing is said aloud here
         self.left_at, self.is_tracking, self.glow, self.glow_at, self.began = 0.0, False, None, 0.0, 0.0
@@ -586,11 +623,30 @@ class Nova:
         if "press" in what or "setup" in what or "listen" in what: threading.Thread(target=self.listen, daemon=True).start()
     @property
     def has_mic(self): return self.choices.get("mic", True)
-    def mic(self, is_on):
+    @property
+    def level_of_asking(self): return self.choices.get("ask") if self.choices.get("ask") in LEVELS else "important"
+    def set_level(self, level, is_sure=False, by=""):
+        """How much it asks. Full control, when it was only heard, is asked about once: a misheard word must not switch it on."""
+        if level not in LEVELS: return self.level_of_asking
+        if level == "full" and not is_sure and self.level_of_asking != "full":
+            if self.asking: return self.level_of_asking
+            self.asking = {"id": "own", "to": None, "question": "Turn on Full control?", "detail": LEVELS["full"][1] + " You can switch it off at any time.", "at": time.time(), "then": lambda yes: self.set_level("full", True, by) if yes else self.show("done", "", "All right, I go on asking", 3)}
+            mine = self.asking; self.back(); self.speak("Turn on full control? Then I send, delete and change things without asking.")
+            def late():
+                if self.asking is mine: self.answer("no")
+            x = threading.Timer(120, late); x.daemon = True; x.start(); return self.level_of_asking
+        if self.level_of_asking != level: log(f"asks: {level}" + (f" ({by})" if by else ""))
+        self.choices["ask"] = level; save(CHOICES, self.choices)
+        a = self.asking
+        if level == "full" and a and not a.get("then"): self.answer("yes")  # what waits now is part of it
+        if self.is_working or self.asking: self.back()
+        else: self.reply = ""; self.clear(); self.show("done", *LEVELS[level], 6)
+        return level
+    def mic(self, is_on, why="the button here"):
         """The microphone of Jarvis alone. Off: everything of it that listens is closed, also the wait for its name and the shortcut. Other programs keep their microphone. Gives back what is true now."""
         with self.gate:
             if is_on == self.has_mic: return is_on
-            self.choices["mic"] = is_on; save(CHOICES, self.choices)
+            self.choices["mic"] = is_on; save(CHOICES, self.choices); log(f"microphone {'on' if is_on else 'off'}: {why}")
             if not is_on: self.turn += 1; self.is_awake, self.waiting, self.reply, self.part, self.level = False, [], "", "", 0.0
         if is_on:
             self.state = "starting"; threading.Thread(target=self.listen, daemon=True).start()
@@ -598,16 +654,17 @@ class Nova:
         else:
             w, self.wake = self.wake, None
             if w: w.close()
-            with self.lock: p, self.ears = self.ears, None
-            if p:
-                k.TerminateJobObject(W.HANDLE(self.ears_job), 0)  # at once, with its hidden Chrome, also in the middle of a sentence
-                try: p.wait(5)
-                except subprocess.TimeoutExpired: p.kill()
-            self.state = "off"; self.is_called = self.is_from_chat = False
+            self.drop_ears(); self.state = "off"; self.is_called = self.is_from_chat = False
             self.tell({"state": "error", "why": "My microphone is off. Turn it on at the Jarvis icon on your screen, or in your phone app."})
         if self.asking or self.is_working: self.back()
         else: self.clear(); self.show("done", "Microphone on" if is_on else "Microphone off", ("Say “Jarvis” when you need me." if self.wake else f"Hold {self.label} and talk.") if is_on else "I hear nothing now. Click me to write to me instead.", 5)
         return is_on
+    def drop_ears(self):
+        with self.lock: p, self.ears = self.ears, None
+        if not p: return
+        k.TerminateJobObject(W.HANDLE(self.ears_job), 0)  # at once, with its hidden Chrome, also in the middle of a sentence
+        try: p.wait(5)
+        except subprocess.TimeoutExpired: p.kill()
     def write_to_me(self):
         """Opens the box to write in, on the window's own thread."""
         x, y = self.choices["at"]; z = u.GetDpiForWindow(self.hwnd) / 96; area = self.area(x, y); field = next((b for b in self.buttons if b[0] == "write"), None)
@@ -640,7 +697,7 @@ class Nova:
         for line in p.stdout:
             try: self.heard(json.loads(line))
             except ValueError: pass
-        if self.has_mic and self.state not in ("taken", "error"): self.heard({"state": "error", "why": "I stopped hearing. Click me to try again."})
+        if self.has_mic and self.ears is p and self.state not in ("taken", "error"): self.heard({"state": "error", "why": "I stopped hearing. Click me to try again."})
     def clear(self): self.task, self.steps, self.plan, self.plan_now = "", [], [], 1
     def rows(self):
         """What the card lists: the plan with the action of this moment under its step, or else the last few actions."""
@@ -657,20 +714,24 @@ class Nova:
         if self.asking or self.is_working: return self.back()
         self.clear()
         self.show("done", *(("Task mode", "Tell me what to do on your computer.") if mode == "task" else ("Chat mode", "I type what you say into your Claude chat.")), 5)
-    def called(self, is_rest=False):
+    def called(self, is_rest=False, is_sure=True):
         """She was called by name. The microphone opens as if the shortcut was pressed, and what is said next is for her."""
         if is_rest:
-            if self.is_awake and not self.is_speaking: self.rest()
+            if not self.is_awake or self.is_speaking: return
+            if is_sure: self.rest(why="heard “Jarvis, take rest”")
+            else: self.hint_at = time.time()  # perhaps: the words that the other listener finds decide
             return
         if not self.has_mic: return
         if self.is_awake: return self.hush()  # called while it speaks: it stops talking and listens
         if self.is_speaking or self.state == "hearing": return  # its own voice does not wake it
-        self.wake_up(); self.named_at = time.time()
+        self.wake_up("its name" if is_sure else "perhaps its name")
+        if not is_sure: self.named_at = time.time()
     @property
     def is_speaking(self): return bool(self.voice) and self.voice.poll() is None
     # -- awake: it goes on listening, from one request to the next, until it is told to rest
-    def wake_up(self):
+    def wake_up(self, why="a click"):
         if self.is_awake or not self.has_mic: return
+        log("awake: " + why)
         self.named_at = 0.0
         with self.gate: self.turn += 1; self.is_awake, self.reply, self.waiting = True, "", []
         if self.wake: self.wake.awake(True)
@@ -678,26 +739,37 @@ class Nova:
         if not (self.is_working or self.asking): self.clear(); self.home()
         threading.Thread(target=self.stay_awake, daemon=True).start()
     def stay_awake(self):
-        tries, mine = 0, self.turn  # one loop for each time it is woken: an older one must not open the microphone again
-        is_mine = lambda: self.is_awake and self.turn == mine
+        """One loop for each time it is woken: an older one must not open the microphone again. Whatever goes wrong in it, it listens again: only the person ends this."""
+        mine = self.turn
+        while self.is_awake and self.turn == mine:
+            try: self.keep_listening(lambda: self.is_awake and self.turn == mine)
+            except Exception as e: log(f"listening stopped by a fault, and goes on: {type(e).__name__} {e}"); time.sleep(1)
+    def keep_listening(self, is_mine):
+        tries = lost = 0
         while is_mine():
             time.sleep(0.12)
             if not is_mine(): return
-            if self.named_at and (self.part or self.is_working or self.asking or self.is_placing or self.is_speaking or self.box.is_open): self.named_at = max(self.named_at, time.time() - 12)
-            elif self.named_at and time.time() - self.named_at > 20: return self.rest(is_quiet=True)  # it heard its name, but nobody wants anything
+            # It was not sure that it was called, and nobody has asked anything since: the microphone is not left open for that. A clear call stays awake until it is told to rest.
+            if self.named_at and time.time() - self.named_at > DOUBT and not (self.part or self.is_working or self.asking or self.is_placing or self.is_speaking or self.box.is_open): return self.rest(is_quiet=True, why="it was not sure that it was called, and nobody asked anything")
             if is_locked():
                 if self.state == "hearing": self.order({"rest": True})
                 time.sleep(1); continue
             if self.state == "need":
-                self.is_awake = False
-                if self.wake: self.wake.awake(False)
-                return
+                lost += 1
+                if lost > 2:
+                    log("resting: Chrome does not allow the microphone"); self.is_awake = False
+                    if self.wake: self.wake.awake(False)
+                    return
+                log("Chrome asks for the microphone: its ears are started again"); self.drop_ears(); self.state = "starting"; time.sleep(2 * lost); self.order({"listen": True}); began = time.time()
+                while is_mine() and self.state == "starting" and time.time() - began < 25: time.sleep(0.1)
+                continue
             if self.state in ("error", "taken"):
+                if not tries: log("its ears stopped, and are started again")
                 tries += 1; time.sleep(min(15, 2 * tries))
                 if not is_mine(): return
                 self.state = "ready" if self.ears and self.ears.poll() is None else "starting"
                 if self.state == "starting": self.order({"listen": True})
-            elif self.state == "hearing": tries = 0 if self.part else tries
+            elif self.state == "hearing": tries, lost = (0, 0) if self.part else (tries, lost)
             elif self.state == "ready" and not self.is_speaking and not self.is_placing:
                 with self.gate:
                     if not is_mine(): return
@@ -708,15 +780,16 @@ class Nova:
         """What the card shows while it is awake and waits for the next words."""
         self.part = ""
         if self.reply: self.show("hearing", "", self.reply)
-        else: self.show("hearing", "I’m listening", ("Tell me what to do." if self.mode == "task" else "I type what you say into your Claude chat.") + " Say “Jarvis, take rest” when you are done.")
+        else: self.show("hearing", "I’m listening", ("Tell me what to do." if self.mode == "task" else "I type what you say into your Claude chat.") + (" Full control is on: I do not ask first." if self.level_of_asking == "full" else "") + " Say “Jarvis, take rest” when you are done.")
     def keep_choices(self): save(CHOICES, self.choices)
     def far_mode(self, is_on):
         """Woken or put to rest from the person's phone. Gives back what is true now."""
         if is_on and not self.is_awake:
-            self.wake_up(); time.sleep(1.2)
-        elif not is_on and self.is_awake: self.rest(is_far=True)
+            self.wake_up("the phone"); time.sleep(1.2)
+        elif not is_on and self.is_awake: self.rest(is_far=True, why="the phone")
         return self.is_awake
-    def rest(self, is_far=False, is_quiet=False):
+    def rest(self, is_far=False, is_quiet=False, why="the button here"):
+        if self.is_awake: log("resting: " + why)
         with self.gate:
             self.is_awake, self.waiting, self.reply, self.part, self.before = False, [], "", "", []
             if self.wake: self.wake.awake(False)
@@ -724,7 +797,7 @@ class Nova:
         if self.asking: self.answer("no")
         if self.is_working: return self.back("Resting after this")
         self.clear(); self.named_at = 0.0
-        if is_quiet: return self.show("resting")
+        if is_quiet: return self.show("done", "Resting", "Nobody asked me anything. Say “Jarvis” when you need me." if self.wake else "Nobody asked me anything.", 6)
         self.show("done", "Resting", "Say “Jarvis” when you need me." if self.wake else "Click me when you need me.", 4); None if is_far else self.speak("Okay, resting.")
     def prepare(self):
         """Gets ready what the next words will need, while they are being said."""
@@ -776,7 +849,7 @@ class Nova:
         elif "label" in m:
             self.label = m["label"]
             if m.get("captured"): self.choices["keys"] = m["captured"]; save(CHOICES, self.choices)
-        if m.get("state") == "heard": return threading.Thread(target=self.place, args=(m["text"], m.get("other", "")), daemon=True).start()
+        if m.get("state") == "heard": return threading.Thread(target=self.place, args=(m["text"], m.get("other", ""), m.get("more") or []), daemon=True).start()
         self.tell(m)
         s = m.get("state")
         if not s: return
@@ -810,22 +883,29 @@ class Nova:
             if last:
                 try: learn(*last)
                 except OSError: pass
-    def place(self, text, other=""):
+    def place(self, text, other="", more=()):
         self.is_placing = True
+        # Names that the speech service cannot know are put right here, before anything is decided. What it was sure of stays when nothing fits better.
+        if not (is_rest(text) or YES.match(text) or NO.match(text) or STOP.match(text)):
+            try:
+                better = self.names.best(text, [other, *more])
+                if better != text: text, other = better, text
+            except Exception: pass
         try: self.sort_out(text, other)
         finally: self.is_placing = False
     def sort_out(self, text, other):
         self.last, asked = text, FOR_NOVA.match(text)
         said_at, self.part = self.part_at, ""
         self.state, is_called, self.is_called = "ready", self.is_called, False
-        if is_rest(text, other if self.is_awake else ""): self.tell({"state": "ready"}); return self.rest()
+        is_hinted, self.hint_at = self.is_awake and time.time() - self.hint_at < 8, 0.0
+        if is_rest(text, other if self.is_awake else "") or is_hinted and len(text.split()) < 7 and RESTISH.search(text): self.tell({"state": "ready"}); return self.rest(why="they said so")
         if self.is_awake:
             self.tell({"state": "ready"})
             if self.asking:
                 # The microphone is open all the time, so only a clear yes or no, begun after the question, counts as the answer.
                 word = "yes" if YES.match(text) else "no" if NO.match(text) else ""
                 return self.answer(word) if word and said_at > self.asking["at"] else self.back()
-            if self.is_working and not STOP.match(text) and not wanted_mode(text, self.mode) and not MUTE.match(text):
+            if self.is_working and not STOP.match(text) and not self.is_switch(text):
                 words = (asked and asked[1]) or text; return self.more(words) if asked or len(words.split()) > 1 else self.back()
             if asked and not asked[1] or STOP.match(text) and not self.is_working: return self.home()
         is_from_chat, self.is_from_chat = self.is_from_chat, False
@@ -834,18 +914,20 @@ class Nova:
             text = asked[1]
         if self.asking: return self.answer("yes" if YES.match(text) else "no")
         if self.is_working and STOP.match(text): return self.stop()
-        if self.is_working and not wanted_mode(text, self.mode) and not MUTE.match(text) and not MIC.match(text): self.tell({"state": "ready"}); return self.more((asked and asked[1]) or text)
+        if self.is_working and not self.is_switch(text): self.tell({"state": "ready"}); return self.more((asked and asked[1]) or text)
         wish = wanted_mode(text, self.mode)
         if wish: self.tell({"state": "ready"}); return self.set_mode(wish)
+        wish = wanted_level(text)
+        if wish: self.tell({"state": "ready"}); self.set_level(wish, by="their voice"); return
         if MIC.match(text): self.tell({"state": "ready"}); self.is_placing = False; return self.do(text)
         wish = MUTE.match(text)
         if wish:
-            self.tell({"state": "ready"}); self.show("resting") if not self.is_awake else None; return self.mute(not (wish[1] or wish[2]))
+            self.tell({"state": "ready"}); self.show("resting") if not self.is_awake else None; return self.mute(not any(wish.groups()))
         is_chat = is_from_chat or self.mode == "chat"
         if is_chat and orders.SEND_IT.match(text):
             self.tell({"state": "ready"}); said = self.enter(); return self.show("done" if said == "Sent to Claude." else "problem", "", said, 5)
         if is_chat and orders.ONLY_SHOT.match(text): self.tell({"state": "ready"}); self.is_placing = False; return self.do(text)
-        is_sent = is_chat and self.choices.get("trust", True) and bool(orders.TAIL.search(text)) and len(orders.TAIL.sub("", text).split()) > 1
+        is_sent = is_chat and self.level_of_asking != "all" and bool(orders.TAIL.search(text)) and len(orders.TAIL.sub("", text).split()) > 1
         if is_sent: text, other = orders.TAIL.sub("", text), orders.TAIL.sub("", other)
         if is_chat: self.show("thinking", "Tidying your words", text)
         with self.lock: polish, self.polish = self.polish, None
@@ -865,6 +947,7 @@ class Nova:
         if not why and is_sent:
             said = self.enter(); return self.show("done" if said == "Sent to Claude." else "problem", "", said + (f" I added the {skill} skill." if skill else ""), 5)
         self.show("problem", "", why, 9) if why else self.show("done", "Say “send it” or press Enter", f"I added the {skill} skill." if skill else "", 4)
+    def is_switch(self, text): return bool(wanted_mode(text, self.mode) or wanted_level(text) or MUTE.match(text) or MIC.match(text))
     # -- doing things on the computer
     def at_once(self, words):
         """Opening a program by its exact name, and the sound, need no thinking. Gives back what was done, or nothing: then the brain does it."""
@@ -875,7 +958,7 @@ class Nova:
             except hands.No as why: return str(why)
             except Exception: return "I could not take the picture. Please ask again."
         m = MIC.match(words)
-        if m: is_on = (m[1] or m[2] or m[3]).lower() == "on"; self.mic(is_on); return "My microphone is on." if is_on else "My microphone is off. You can still write to me, or ask me from your phone."
+        if m: is_on = (m[1] or m[2] or m[3]).lower() == "on"; self.mic(is_on, "their words"); return "My microphone is on." if is_on else "My microphone is off. You can still write to me, or ask me from your phone."
         if getattr(self, "news", None) and (JOBS.match(words) or MISSED.match(words)):
             said = self.news.say_jobs() if JOBS.match(words) else self.news.say_news()
             if not self.is_far: self.speak(said)
@@ -885,7 +968,7 @@ class Nova:
         if said:
             if not self.is_far: self.speak(said)
             return said
-        m = FIND.match(words)
+        m = FIND.match(words) if self.level_of_asking != "all" else None
         if m:
             where, what = next((x for x in (m["on"], m["at"], "google") if x)).lower(), m["what"].strip(" .?!")
             if len(what) < 120:
@@ -905,7 +988,7 @@ class Nova:
         m = SOUND.match(words)
         if m:
             what = next(k for k, v in m.groupdict().items() if v); hands.sound(what); return {"louder": "Louder.", "quieter": "Quieter.", "play_pause": "Done.", "next": "Next one.", "previous": "The one before."}[what]
-        m = OPEN.match(words)
+        m = OPEN.match(words) if self.level_of_asking != "all" else None  # opening asks too then, so it goes the longer way
         if not m: return
         want = m[1].lower().strip()
         try:
@@ -930,8 +1013,10 @@ class Nova:
         self.is_far, self.far_said = True, None
         try:
             wish, sound = wanted_mode(words, self.mode), MUTE.match(words)
+            level = wanted_level(words)
+            if level: self.set_level(level, True, "the phone"); return LEVELS[level][0] + ". " + LEVELS[level][1]
             if wish: self.set_mode(wish); return "Task mode. I do what you ask on your laptop." if wish == "task" else "Chat mode. What you say goes into your Claude chat."
-            if sound: is_on = bool(sound[1] or sound[2]); self.mute(not is_on); return "My voice is on." if is_on else "My voice is off."
+            if sound: is_on = any(sound.groups()); self.mute(not is_on); return "My voice is on." if is_on else "My voice is off."
             if self.mode == "chat" and not FOR_NOVA.match(words) and not any(r.match(words) for r in (orders.SEND_IT, orders.ONLY_SHOT, MIC, JOBS, MISSED)): return self.to_chat(words)
             self.do(words); return self.far_said
         finally: self.is_far = False
@@ -944,6 +1029,13 @@ class Nova:
         self.show("problem", "", why, 9) if why else self.show("done", "", "Sent to your Claude chat", 5)
         return why.replace(" Right-click me to copy your words.", "") if why else "Sent to the Claude chat that is open on your laptop. You see here when Claude is done."
     def do(self, words, other=""):
+        try: return self.do_it(words, other)
+        except Exception as e:  # a fault in one job must not leave it "working" for ever
+            import traceback; log(f"a job ended with a fault: {type(e).__name__} {e} at {traceback.extract_tb(e.__traceback__)[-1].lineno}")
+            self.is_working, self.asking = False, None; said = "Something went wrong inside me. Please ask again."
+            if self.is_far: self.far_said, self.is_far = said, False
+            self.reply = said if self.is_awake else ""; self.home() if self.is_awake else self.show("problem", "", said, 9)
+    def do_it(self, words, other=""):
         if self.is_working: return self.more(words)
         if memory.AGAIN.match(words): words, other = memory.last_task() or words, ""
         self.extra, self.is_high = [], False
@@ -962,7 +1054,7 @@ class Nova:
         front, name = u.GetForegroundWindow(), C.create_unicode_buffer(200)
         if front: u.GetWindowTextW(W.HWND(front), name, 200)
         just, self.done_now = self.done_now.strip(), ""
-        mind = self.think(); said = mind.ask(words, name.value, other, **({"before": just} if just else {}), **({"is_far": True} if self.is_far else {}))
+        mind = self.think(); mind.is_waiting = lambda: bool(self.asking); said = mind.ask(words, name.value, other, **({"before": just} if just else {}), **({"is_far": True} if self.is_far else {}), level=self.level_of_asking)
         if mind is not self.brain: return  # stopped, and perhaps already busy with something new
         self.is_working, self.asking = False, None
         if time.time() - self.began >= alerts.LONG and said and said.strip(" .").upper() != "IGNORE": threading.Thread(target=self.tell_phone, args=(self.task, said, self.is_far), daemon=True).start()
@@ -972,7 +1064,6 @@ class Nova:
         if said.strip(" .").upper() == "IGNORE":  # talk in the room that was not for it
             self.task, self.steps, self.reply, self.plan, self.plan_now = before; self.before = self.before[:-1]
             if not self.is_awake: return self.show("resting")
-            if self.named_at and not self.waiting: return self.rest(is_quiet=True)  # woken by mistake
             return self.do(*self.waiting.pop(0)) if self.waiting else self.home()
         self.named_at = 0.0; self.keep_task(". ".join([words] + self.extra), said)
         if self.waiting and not self.is_awake: return self.do(*self.waiting.pop(0))
@@ -1010,6 +1101,7 @@ class Nova:
         else: self.show("thinking", note, "" if (self.steps or self.plan) and not note else "Thinking…" if not note else "")
     def answer(self, word):
         a, self.asking = self.asking, None
+        if a and a.get("then"): return a["then"](word == "yes")
         if a:
             try: a["to"].sendall((json.dumps({"id": a["id"], "answer": word}) + "\n").encode())
             except OSError: pass
@@ -1019,6 +1111,10 @@ class Nova:
         if "typing" in m: self.typing, self.typing_at = m["typing"][:140], time.time(); return
         if "clear" in m:
             r = self.pill_at; x, y = m["clear"]
+            s = u.FindWindowW(None, "Jarvis sign")  # the red sign steps aside too: it must not be in the way, or be pressed by my own hand
+            if s:
+                b = W.RECT(); u.GetWindowRect(s, C.byref(b))
+                if b.left - 20 < x < b.right + 20 and b.top - 20 < y < b.bottom + 20: u.SetWindowPos(s, None, b.left, u.GetSystemMetrics(1) - (b.bottom - b.top) - 60 if b.top < 200 else 0, 0, 0, 0x15)
             if r and r[0] - 30 < x < r[2] + 30 and r[1] - 30 < y < r[3] + 30: self.is_high = not self.is_high; u.PostMessageW(self.hwnd, 0x8001, 0, 0)
             return
         if "at" in m: self.glow, self.glow_at = m["at"], time.time(); return u.PostMessageW(self.hwnd, 0x8002, 0, 0)
@@ -1034,7 +1130,10 @@ class Nova:
         if "ok" in m:
             if self.steps: self.steps[-1] = (self.steps[-1][0], "done" if m["ok"] else "failed")
             return None if self.asking or self.mood == "hearing" else self.back()
-        if "ask" in m and m.get("act") and self.choices.get("trust", True):  # did they order exactly this, in their own words?
+        if "ask" in m and (self.level_of_asking == "full" or m.get("every") and self.level_of_asking != "all"):  # they chose not to be asked
+            if self.level_of_asking == "full" and not m.get("every"): log("done without asking, in Full control: " + m["ask"][:150])
+            return c.sendall((json.dumps({"id": m["id"], "answer": "yes"}) + "\n").encode())
+        if "ask" in m and m.get("act") and self.level_of_asking != "all":  # did they order exactly this, in their own words?
             what, name = orders.group(m["act"], m.get("name", "")), m.get("name", "")
             is_final = what == "delete" or what == "send" and not orders.SEND_IT.match(self.spoken)  # sending and deleting always ask. "Send it" said by itself is the yes
             if self.is_working and not is_final and orders.ordered(self.spoken, m["act"], name, m.get("to", ""), self.used.get(what, 0)):
@@ -1045,16 +1144,16 @@ class Nova:
             self.speak(m["ask"])
             def late():
                 if self.asking is mine: self.answer("no")
-            threading.Timer(90, late).start()
             def call():  # nobody answers: perhaps they are not here
                 if self.asking is mine: alerts.send("Jarvis needs your answer", mine["question"], "ask")
-            t = threading.Timer(2 if self.is_far else 20, call); t.daemon = True; t.start()
+            # It waits for them: half an hour, with a second call to the phone. Only then it counts as no.
+            for secs, job in ((WAIT, late), (2 if self.is_far else 20, call), (420, call)): x = threading.Timer(secs, job); x.daemon = True; x.start()
         else:
             if "chat" in m:
                 said = put(m["chat"], None)
                 if not said:
                     self.put_at = time.time(); said = "It is in the message box. The person must press Enter, or say send it."
-                    if self.choices.get("trust", True) and orders.ordered(self.spoken, "enter"): said = self.enter()
+                    if self.level_of_asking == "full" or self.level_of_asking != "all" and orders.ordered(self.spoken, "enter"): said = self.enter()
             elif "shot" in m: said = self.send_shot(m["shot"]) if orders.SHOT.search(self.spoken) or re.search(r"\b(?:my|the) (?:screen|phone)\b", self.spoken, re.I) else "They did not ask for a picture, so none was sent."
             elif self.chats: self.tell({"state": "heard", "text": "Jarvis " + m["question"]}); said = "She is answering the person now. Say nothing more than: here is the answer."
             else: said = "Jarvis is not awake in any chat. The person can click the Jarvis icon inside the chat first."
@@ -1159,7 +1258,7 @@ class Nova:
         self.slot, self.view, self.kept, self.closing, self.is_whole = None, None, None, 0.0, False; alpha = 255
         if self.is_working and self.mood == "thinking":
             mark = f"{self.plan_now}/{len(self.plan)}  " if self.plan and self.plan_now <= len(self.plan) else ""
-            now = title or mark + (self.typing and "Typing: " + self.typing or self.steps and self.steps[-1][0] or self.task or "Thinking")
+            now = ("Full control  " if self.level_of_asking == "full" else "") + (title or mark) + "" if title else ("Full control  " if self.level_of_asking == "full" else "") + mark + (self.typing and "Typing: " + self.typing or self.steps and self.steps[-1][0] or self.task or "Thinking")
             p = Pill(now, status, self.mood, 0, time.time() % 1000, z); gap = 8 * z; is_left = x < (area[0] + area[2]) / 2
             l = int(area[0] + gap if is_left else area[2] - gap - p.w); want = area[1] + gap if self.is_high else area[3] - gap - p.h
             if self.box.is_open and self.pill_y is not None: want = self.pill_y
@@ -1210,17 +1309,22 @@ class Nova:
         u.AppendMenuW(m, 0, 13, "Turn my microphone off (only Jarvis)" if self.has_mic else "Turn my microphone on"); u.AppendMenuW(m, 0, 14, "Write to me  (Ctrl + Alt + J)"); u.AppendMenuW(m, 0, 40, "What I remember about you")
         u.AppendMenuW(m, 0, 4, "Turn Jarvis’s voice on" if self.choices.get("mute") else "Mute Jarvis’s voice"); u.AppendMenuW(m, 0, 6, "Stop waiting for “Jarvis”" if self.wake else "Wait for “Jarvis”"); u.AppendMenuW(m, 0 if self.last else 1, 1, "Copy my last words"); u.AppendMenuW(m, 0, 5, "Teach me words"); v = u.CreatePopupMenu(); u.AppendMenuW.argtypes = [W.HMENU, W.UINT, P, W.LPCWSTR]
         for i, (name, word) in enumerate(VOICES): u.AppendMenuW(v, 8 if name == self.choices.get("voice", VOICES[0][0]) else 0, 20 + i, word)
-        u.AppendMenuW(m, 0x10, v, "Voice"); u.AppendMenuW(m, 0, 2, "Set up hearing"); u.AppendMenuW(m, 0, 10, "My second brain: how I think"); u.AppendMenuW(m, 0, 12, "Ask me before every step that changes something" if self.choices.get("trust", True) else "Ask me only before sending or deleting"); u.AppendMenuW(m, 0, 15, "Do not tell my phone when a job is done" if self.choices.get("alerts", True) else "Tell my phone when a job is done"); u.AppendMenuW(m, 0, 11, "Do not add skills to my messages" if self.choices.get("skills", True) else "Add the right skill to my messages"); u.AppendMenuW(m, 0, 9, "Open my panel on the right" if self.choices.get("side") == "left" else "Open my panel on the left"); u.AppendMenuW(m, 0, 8, "Hide the live view of my work" if self.choices.get("live", True) else "Show my work live"); u.AppendMenuW(m, 0, 7, "Stop listening to my phone" if self.choices.get("phone", True) else "Listen to my phone"); u.AppendMenuW(m, 0x800, 0, None); u.AppendMenuW(m, 0, 3, "Close Jarvis")
+        u.AppendMenuW(m, 0x10, v, "Voice"); u.AppendMenuW(m, 0, 2, "Set up hearing"); u.AppendMenuW(m, 0, 10, "My second brain: how I think"); w = u.CreatePopupMenu()
+        for i, (name, (word, _)) in enumerate(LEVELS.items()): u.AppendMenuW(w, 8 if name == self.level_of_asking else 0, 50 + i, word)
+        u.AppendMenuW(m, 0x10, w, "How much I ask you"); u.AppendMenuW(m, 0, 15, "Do not tell my phone when a job is done" if self.choices.get("alerts", True) else "Tell my phone when a job is done"); u.AppendMenuW(m, 0, 11, "Do not add skills to my messages" if self.choices.get("skills", True) else "Add the right skill to my messages"); u.AppendMenuW(m, 0, 9, "Open my panel on the right" if self.choices.get("side") == "left" else "Open my panel on the left"); u.AppendMenuW(m, 0, 8, "Hide the live view of my work" if self.choices.get("live", True) else "Show my work live"); u.AppendMenuW(m, 0, 7, "Stop listening to my phone" if self.choices.get("phone", True) else "Listen to my phone"); u.AppendMenuW(m, 0x800, 0, None); u.AppendMenuW(m, 0, 3, "Close Jarvis")
         if getattr(self, "news", None): u.AppendMenuW(m, 0, 16, "What is being worked on now"); u.AppendMenuW(m, 0, 17, "Do not tell me news from my other apps" if self.choices.get("news", True) else "Tell me news from my other apps"); u.AppendMenuW(m, 0, 18, "Hide the words of messages on my phone" if self.choices.get("news_words") else "Show the words of messages on my phone")
         if getattr(getattr(self, "phone", None), "camera", None):
             import camera
             u.AppendMenuW(m, 0, 19, "Do not let my phone see the camera" if self.choices.get("camera", True) else "Let my paired phone see the camera")
-            if camera.phones(): u.AppendMenuW(m, 0, 3000, "Forget the phones paired with the camera")
+            u.AppendMenuW(m, 0, 41, "Do not let my phone see this screen live" if self.choices.get("screen", True) else "Let my paired phone see this screen live")
+            if camera.phones(): u.AppendMenuW(m, 0, 3000, "Forget the paired phones")
         u.SetForegroundWindow(self.hwnd)
         got = u.TrackPopupMenu(m, 0x100 | 2, x, y, 0, self.hwnd, None); u.DestroyMenu(m)
         if got == 1: copy(self.last); self.show("done", "", "Copied", 3)
-        elif got == 3000: import camera; self.phone.camera.stop("The phones were forgotten on the laptop."); camera.keep({}); self.show("done", "", "No phone can see the camera now", 4)
+        elif got == 3000: import camera; self.phone.camera.stop("The phones were forgotten on the laptop."); self.phone.screen.stop("The phones were forgotten on the laptop."); camera.keep({}); self.show("done", "", "No phone can see the camera or this screen now", 4)
+        elif got == 41: self.choices["screen"] = not self.choices.get("screen", True); self.keep_choices(); self.show("done", "", "Your paired phone can see this screen when it asks" if self.choices["screen"] else "No phone can see this screen live now", 4)
         elif got == 19: self.choices["camera"] = not self.choices.get("camera", True); self.keep_choices(); self.show("done", "", "Your paired phone can see the camera when it asks" if self.choices["camera"] else "No phone can see the camera now", 4)
+        elif got and 50 <= got < 53: self.set_level(list(LEVELS)[got - 50], True, "the menu here")
         elif got == 40: memory.facts() or memory.write([]); subprocess.Popen(["notepad.exe", memory.FACTS])
         elif got and got >= 20: self.choices["voice"] = VOICES[got - 20][0]; save(CHOICES, self.choices); self.tell({"voice": self.choices["voice"]}); self.speak("Hi, I’m Jarvis. This is how I sound.")
         elif got == 10: second.way(); subprocess.Popen(["notepad.exe", second.WAY])
@@ -1230,7 +1334,6 @@ class Nova:
         elif got == 17: self.news.switch("newsoff" if self.choices.get("news", True) else "newson"); self.show("done", "", "I tell you news from your apps" if self.choices["news"] else "I do not look at your notifications now", 4)
         elif got == 18: self.news.switch("wordsoff" if self.choices.get("news_words") else "wordson")
         elif got == 15: self.choices["alerts"] = not self.choices.get("alerts", True); save(CHOICES, self.choices)
-        elif got == 12: self.choices["trust"] = not self.choices.get("trust", True); save(CHOICES, self.choices)
         elif got == 11: self.choices["skills"] = not self.choices.get("skills", True); save(CHOICES, self.choices)
         elif got == 9: self.undock(); self.choices["side"] = "right" if self.choices.get("side") == "left" else "left"; save(CHOICES, self.choices); self.paint()
         elif got == 8: self.choices["live"] = not self.choices.get("live", True); save(CHOICES, self.choices)
@@ -1261,6 +1364,7 @@ class Nova:
             self.live = self.live or Live()
             now = "Waiting for your yes" if self.asking else "Typing: “" + self.typing + "”" if self.typing else self.step if self.steps and self.steps[-1][1] == "now" else "Thinking"
             self.live.tick(self.on_window if self.is_working and self.choices.get("live", True) else None, now, bool(self.asking))
+        if self.is_working != self.is_lit: self.is_lit = self.is_working; k.SetThreadExecutionState(0x80000000 | (3 if self.is_lit else 0))  # while it works, the laptop does not fall asleep under it
         b = self.brain
         if self.ticks % 200 == 0 and b and not self.is_working and time.time() - b.used > (7200 if b.is_new else 1200): threading.Thread(target=self.renew, args=(b,), daemon=True).start()
         if self.ticks % 60 == 30: self.check_reminders()
@@ -1306,12 +1410,16 @@ class Nova:
         if msg == 0x02A3: self.is_tracking, self.left_at = False, time.time(); return 0  # stays a moment, so that the pointer can reach the card
         if msg == 0x0202 and self.grab:
             moved, self.grab = self.grab[4], None; u.ReleaseCapture()
+            if not moved:
+                if u.GetMessageExtraInfo() == MINE: return 0  # its own hand
+                if time.time() - self.clicked_at < 0.6: return 0  # the second half of a double click would undo the first
+                self.clicked_at = time.time()
             if moved:
                 a, z = self.area(*self.choices["at"]), 37 * u.GetDpiForWindow(hwnd) / 96
                 x, y = self.choices["at"]; self.choices["at"] = [int(min(max(x, a[0] + z), a[2] - z)), int(min(max(y, a[1] + z), a[3] - z))]; save(CHOICES, self.choices); self.paint()
             else:
                 x, y, z = self.middle; has_button = self.is_over or self.slot or self.choices.get("mute")
-                if math.hypot(here.x - (2 * x - self.mute_at[0]), here.y - self.mute_at[1]) <= 13 * z: threading.Thread(target=self.mic, args=(not self.has_mic,), daemon=True).start()
+                if (has_button or not self.has_mic) and math.hypot(here.x - (2 * x - self.mute_at[0]), here.y - self.mute_at[1]) <= 13 * z: threading.Thread(target=self.mic, args=(not self.has_mic, "a click on the small microphone"), daemon=True).start()
                 elif has_button and math.hypot(here.x - self.mute_at[0], here.y - self.mute_at[1]) <= 13 * z: self.mute(not self.choices.get("mute", False))
                 elif not self.pick(here): self.click()
             return 0
@@ -1334,23 +1442,32 @@ class Nova:
         for job in (self.door, self.listen, self.renew, self.study_chats): threading.Thread(target=job, daemon=True).start()
         if self.choices.get("wake", True): self.wait_for_name(True, False)
         if not self.has_mic: self.state = "off"
+        log("started" + (" again after a fault" if stay.is_again() else "") + ("" if self.has_mic else ", with its microphone off"))
+        if stay.is_again() and load(AWAKE, {}).get("is") and self.has_mic: threading.Timer(4, self.wake_up, args=("it was awake before the fault",)).start()
         if PORT == 47613 or "NOVA_CHATS" in os.environ: self.news = News(self)
         if PORT == 47613 or "NOVA_PHONE" in os.environ: self.phone = Phone(self, is_locked, one_job)
         def names():  # the list of programs takes seconds to get, so it is there before the first request
             try: import hands; time.sleep(20); hands.app_list(True)
             except Exception: pass
         threading.Thread(target=names, daemon=True).start()
+        def remember():  # so that it is awake again after a fault
+            was = None
+            while True:
+                if was != self.is_awake: was = self.is_awake; save(AWAKE, {"is": was})
+                time.sleep(1)
+        threading.Thread(target=remember, daemon=True).start()
         m = W.MSG()
         while u.GetMessageW(C.byref(m), None, 0, 0) > 0:
             if self.box.key(m): continue
             u.TranslateMessage(C.byref(m)); u.DispatchMessageW(C.byref(m))
+        log("closed")
         if self.ears and self.ears.poll() is None:
             self.ears.stdin.close()
             try: self.ears.wait(4)
             except subprocess.TimeoutExpired: self.ears.kill()
         if self.wake: self.wake.close()
         if getattr(self, "news", None): self.news.close()
-        if getattr(getattr(self, "phone", None), "camera", None): self.phone.camera.stop("Jarvis was closed on the laptop.")
+        if getattr(getattr(self, "phone", None), "camera", None): self.phone.camera.stop("Jarvis was closed on the laptop."); self.phone.screen.stop("Jarvis was closed on the laptop.")
         self.hush()
         if self.brain: self.brain.stop()
         if self.next_voice: self.next_voice[1].kill()

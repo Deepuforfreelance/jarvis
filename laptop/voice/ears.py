@@ -132,7 +132,7 @@ PORT = int(os.environ.get("NOVA_PORT", "47613"))  # always the same, so Chrome r
 class Hearing:
     def __init__(self):
         self.key, self.next, self.p = secrets.token_urlsafe(18), queue.Queue(), None
-        self.is_setup, self.other = False, ""
+        self.is_setup, self.other, self.more = False, "", []
         self.folder = os.environ.get("NOVA_PROFILE") or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(sys.executable))), "chrome")
         places = [os.path.join(os.environ.get(v, ""), "Google", "Chrome", "Application", "chrome.exe") for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")]
         self.chrome = next((x for x in places if os.path.exists(x)), None)
@@ -156,7 +156,7 @@ class Hearing:
                 size = int(self.headers.get("Content-Length") or 0)
                 if not self.mine("tell") or size > 200000: return self.send_error(404)
                 m = json.loads(self.rfile.read(size)); self.answer()
-                if m["kind"] == "end": me.other = m.get("other", "")
+                if m["kind"] == "end": me.other, me.more = m.get("other", ""), [str(x) for x in m.get("more") or []][:3]
                 todo.put((m["kind"], m.get("value", m.get("text", ""))))
         self.web = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Page); self.web.daemon_threads = True
         self.web.handle_error = lambda *_: None  # a closed window hangs up in the middle of an answer
@@ -300,7 +300,7 @@ def own():
                 if "keys" in rest: keys.combo = [int(v) for v in rest["keys"]]; tell(label=label(keys.combo), keys=keys.combo)
                 if "press" in rest: todo.put(("press", now))
                 if "listen" in rest and state == "ready": is_wanted = True; todo.put(("press", "stay"))
-                if "pace" in rest: pause = (1.5, 1.0) if rest["pace"] == "task" else (2.2, 1.4)
+                if "pace" in rest: pause = (1.8, 1.1) if rest["pace"] == "task" else (2.2, 1.4)
                 if "rest" in rest: is_wanted = False
                 if "rest" in rest and state == "hearing" and is_staying: is_cancelled = True; stop()
                 if "setup" in rest: hearing.open(True); state = "need"
@@ -330,7 +330,7 @@ def own():
                     state = "ready"; tell(state="error", why=rest)
                 elif kind == "end" and state in ("hearing", "thinking"):
                     words = rest or words; state = "ready"
-                    tell(state="cancelled" if is_cancelled else "heard" if words else "nothing", text="" if is_cancelled else words, other=hearing.other)
+                    tell(state="cancelled" if is_cancelled else "heard" if words else "nothing", text="" if is_cancelled else words, other=hearing.other, more=hearing.more)
             if state == "hearing" and now - began > 0.25:
                 # Loudness against the room's own noise, from 0 to 1.
                 floor = min(floor, level) if floor else level
@@ -348,8 +348,8 @@ def own():
                 elif (heard and now - last > 2.5) or (not heard and now - began > 8) or now - began > 90:
                     stop()
             elif state == "thinking" and now - began > 12:
-                tell(state="error", why="It took too long")
-                return
+                # The words never came back: this time is lost, but its ears are not. Chrome starts again by itself.
+                tell(state="heard" if words else "nothing", text=words, other="", more=[]); state = "starting"; hearing.leave(); opened = 0.0; tries = 0
         except Exception as problem:  # say what went wrong instead of going quiet
             tell(state="error", why=str(problem))
             return
