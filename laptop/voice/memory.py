@@ -2,13 +2,12 @@
 Both stay on this computer. Secrets are left out, and nothing private such as debts or a diary is kept."""
 import json, os, re, sys, threading, time
 from mine import HOME
-import allow, second
+import allow, second, talks
 
 PORT = os.environ.get("NOVA_PORT", "47613"); END = "" if PORT == "47613" else "-" + PORT
 FACTS, JOURNAL = os.path.join(HOME, f"facts{END}.txt"), os.path.join(HOME, f"journal{END}.jsonl")
 HEAD = "# What Jarvis remembers about you. One fact on each line. Change or delete any line you want.\n"
 lock = threading.Lock()
-is_apart = lambda t, words="": (a := second.area("", t)) in second.APART and a not in words.lower()
 
 def facts():
     try:
@@ -37,6 +36,7 @@ def forget(words):
         write([x for x in old if x not in gone]); return "Forgotten: " + gone[0]
 def log(asked, said, seconds=0, is_done=True):
     """One task, after it is over."""
+    talks.keep(asked, said, is_done)
     a, b = second.clean(asked, 400), second.clean(said or "", 400)
     if not a or second.PRIVATE.search(a) or second.PRIVATE.search(b): return
     with lock:
@@ -55,26 +55,17 @@ def tasks():
     except OSError: pass
     return out
 def told(rows): return "\n".join(f"[{r['at']}] Asked: {r['asked'][:200]} | {'Result' if r.get('done', True) else 'Stopped'}: {r['said'][:220] or '(none)'}" for r in rows)
-def recent(n=6): return told([r for r in tasks() if not is_apart(r["asked"] + " " + r["said"])][-n:])
-def find(words="", days=0):
-    """What Jarvis was asked and did before, newest last."""
-    rows = [r for r in tasks() if not is_apart(r["asked"] + " " + r["said"], words)]
-    if days: since = time.strftime("%Y-%m-%d", time.localtime(time.time() - (days - 1) * 86400)); rows = [r for r in rows if r["at"][:10] >= since]
-    want = second.terms(words)
-    if want:
-        score = lambda r: sum(w in (r["asked"] + " " + r["said"]).lower() for w in want)
-        rows = sorted((r for r in rows if score(r)), key=lambda r: (score(r), r["at"]))[-12:]
-    return told(rows[-25:]) or "Nothing like that among my own tasks."
 # Words that point back to something: then the brain gets what fits without having to ask for it.
 BACK = re.compile(r"\b(?:last time|again|as before|like before|earlier|previous(?:ly)?|yesterday|last (?:week|month|night|chat|conversation)|the other day|continue|carry on|where (?:we|i) (?:left|stopped)|we (?:talked|discussed|decided|spoke|agreed|planned|made|built|did)|i (?:told|said|asked|mentioned)|you (?:said|told|did|made)|remember|remind me what|my (?:plan|idea|project|usual)|the same)\b", re.I)
-def hint(words):
-    if not BACK.search(words): return ""
-    got = [x for x in (told([r for r in tasks() if not is_apart(r["asked"] + r["said"])][-5:]), second.recall(words)[:2600] if len(second.terms(words)) > 1 else "") if x]
-    return "\n".join(got)
+def hint(words, now=0):
+    """What comes to mind by itself. now: the conversation that the brain has before it already."""
+    is_back = BACK.search(words)
+    got = [talks.fits(words, now) or (is_back and talks.told([r for r in talks.rows() if r["c"] != now and not talks.is_apart(r)][-5:])), is_back and len(second.terms(words)) > 1 and second.recall(words)[:2600]]
+    return "\n".join(x for x in got if x)
 AGAIN = re.compile(r"^\s*(?:(?:hey|ok|okay|please|jarvis|nova|now|and)[\s,.]+)*(?:do|run|try)\s+(?:it|that|this|the (?:same|last) (?:thing|task|one))\s+(?:once\s+)?(?:again|once more|one more time)(?:[\s,.]+(?:please|jarvis|now))*[\s.!]*$", re.I)
 def last_task():
     """The last real request, for "do that again"."""
     for r in reversed(tasks()[-15:]):
         if not AGAIN.match(r["asked"]): return r["asked"]
 
-if __name__ == "__main__": print(find(" ".join(sys.argv[1:])))
+if __name__ == "__main__": print(talks.find(" ".join(sys.argv[1:])))

@@ -2,7 +2,7 @@
 It is shown by this computer to this computer only (127.0.0.1, behind a key that is new each time), loads nothing from the internet and sends nothing anywhere."""
 import http.server, json, os, re, secrets, shutil, sqlite3, subprocess, sys, threading, time
 from mine import HOME, LIST, program
-import allow, friend, memory, papers, second
+import allow, friend, memory, papers, second, talks
 
 HERE, HIDDEN = os.path.dirname(os.path.abspath(__file__)), 0x08000000
 def chrome(): return next((p for p in (os.path.join(os.environ.get(v, "-"), "Google", "Chrome", "Application", "chrome.exe") for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")) if os.path.exists(p)), None)
@@ -58,8 +58,9 @@ class Setup:
                 home = f"127.0.0.1:{outer.web.server_address[1]}"; way = self.path.split("/")
                 return self.headers.get("Host") == home and self.headers.get("Origin", "http://" + home) == "http://" + home and len(way) == 3 and secrets.compare_digest(way[1].encode(), outer.key.encode())
             def do_GET(self):
-                if not self.is_mine() or not self.path.endswith("/"): return self.answer(404, b"", "text/plain")
-                with open(os.path.join(HERE, "setup.html"), "rb") as f: self.answer(200, f.read(), "text/html; charset=utf-8")
+                page = {"": "setup.html", "chats": "chats.html"}.get(self.path.split("/")[-1])
+                if not self.is_mine() or not page: return self.answer(404, b"", "text/plain")
+                with open(os.path.join(HERE, page), "rb") as f: self.answer(200, f.read(), "text/html; charset=utf-8")
             def do_POST(self):
                 if not self.is_mine() or not self.headers.get("Content-Type", "").startswith("application/json"): return self.answer(404, b"", "text/plain")
                 try:
@@ -69,6 +70,16 @@ class Setup:
         self.web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page); self.web.daemon_threads = True; threading.Thread(target=self.web.serve_forever, daemon=True).start()
     def app_log(self, words): getattr(self.app, "log", lambda w: None)(words)
     def address(self): return f"http://127.0.0.1:{self.web.server_address[1]}/{self.key}/"
+    def open_chats(self):
+        """All conversations with Jarvis, in a window of its own."""
+        if not self.web: self.start()
+        exe = chrome()
+        if exe: subprocess.Popen([exe, "--app=" + self.address() + "chats", f"--user-data-dir={os.path.join(HOME, 'chrome-setup')}", "--window-size=1040,740", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-extensions"])
+        else: os.startfile(self.address() + "chats")
+    def talks(self, m):
+        now = talks.current(); got = talks.serve(m)
+        if talks.current() != now: self.app.renew_all()  # a fresh mind, that reads the other conversation first
+        return got
     def open(self):
         if not self.web: self.start()
         if self.p and self.p.poll() is None: return
@@ -104,6 +115,7 @@ class Setup:
         return "" if not p.returncode else "Some of it could not be read. Please try again."
     def do(self, m):
         what, v = m.get("do"), m.get("v")
+        if what == "talks": return self.talks(v if isinstance(v, dict) else {})
         if what == "signin":
             exe = program()
             if exe: subprocess.Popen([exe, "auth", "login"], creationflags=0x10)  # a window of its own, since Claude may ask for a code there
@@ -140,7 +152,7 @@ class Setup:
         elif what == "forget":
             def forget():
                 allow.setup(chats=False); second.forget_all(); memory.write([])
-                for p in (memory.JOURNAL, second.WAY, LIST):
+                for p in (memory.JOURNAL, talks.FILE, talks.NOW, second.WAY, LIST):
                     if os.path.exists(p): os.remove(p)
                 folders(lambda rows: [x for x in rows if x.startswith("#")]); self.app.renew_all(); return "I have forgotten everything. Your Claude chats and your own files are still where they were."
             self.later("forget", forget)

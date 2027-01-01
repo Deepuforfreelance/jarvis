@@ -1,0 +1,10 @@
+// The island grows as one shape, without a jump or a gap at the top: node test/island.js 4798 9391
+const {start}=require('./cdp.js');const [,,port,cp]=process.argv;
+(async()=>{const B=await start(+cp);let bad=0;const ok=(n,v,x='')=>{console.log(v?'  ok  ':'  BAD ',n,x);if(!v)bad++;};try{await fetch('http://127.0.0.1:'+port+'/ctl?wipe');
+ const p=await B.page('http://127.0.0.1:'+port+'/',{w:390,h:844,sat:47,sab:34,ctx:(await B.send('Target.createBrowserContext')).browserContextId,init:'window.SpeechRecognition=window.webkitSpeechRecognition=class{start(){}abort(){}};speechSynthesis.speak=()=>{};'});
+ await p.until("document.querySelector('#gmail')");await p.ev("gmail.value='me@example.com';gpass.value='test-only';document.querySelector('#gin').requestSubmit()");await p.until("document.querySelector('#pskip')");await p.ev('pskip.click()');await p.until("document.querySelector('.jhome .jib')");await p.wait(3200);
+ const look=go=>p.ev(`(async()=>{const L=[];const t0=performance.now();${go};while(performance.now()-t0<900){await new Promise(requestAnimationFrame);const b=document.querySelector('.jib')?.getBoundingClientRect();if(b)L.push([Math.round(performance.now()-t0),b.top,b.width,b.height]);}return L;})()`);
+ for(const [n,go] of [['it opens',"document.querySelector('.jdock .jvo').click()"],['it closes',"document.querySelector('.jback').click()"]]){const L=await look(go),h=L.map(x=>x[3]),from=h[0],to=h.at(-1),up=Math.sign(to-from),back=Math.max(0,...h.slice(1).map((v,i)=>(h[i]-v)*up)),mid=h.filter(v=>Math.abs(v-from)>4&&Math.abs(v-to)>4).length;
+  ok(n+' without a gap at the top',L.every(x=>x[1]<=.5),'top '+Math.max(...L.map(x=>x[1])));ok(n+' in many small steps',mid>=6,mid+' frames between '+Math.round(from)+' and '+Math.round(to)+' px');ok(n+' and never turns back',back<2,back.toFixed(1));await p.wait(300);}
+ ok('no errors',!p.errs.length,p.errs.join(' '));
+}catch(e){console.log('STOPPED',e.message);bad++;}finally{if(B.close)await B.close();else await B.send('Browser.close').catch(()=>{});}console.log(bad?'ISLAND BAD':'all island checks passed');process.exit(bad?1:0);})();

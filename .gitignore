@@ -14,6 +14,8 @@ my-chats/
 call-me.txt
 facts*.txt
 journal*.jsonl
+talks*.jsonl
+talk-now*.json
 setup.json
 account.json
 other-people/

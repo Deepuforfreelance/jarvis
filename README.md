@@ -30,13 +30,14 @@ Click the picture to watch the launch film (just under 2 minutes, with sound).
 - Works with WhatsApp and Gmail, reads your screen, and can watch and hear your videos.
 - Runs your own routines from one phrase, such as "Good morning".
 - Talks like a friend, and calls you what you like, such as "sir".
-- Explains with drawings: steps, bars, shares, lines, comparisons and idea maps. Say "show me how a rainbow forms".
+- Explains with drawings: steps, bars, shares, lines, comparisons and idea maps. Say "show me how a rainbow forms". The drawing shows on your phone too.
 - Sets reminders and timers, and does the last job once more when you say "do that again".
 
 **It remembers**
 
 - Keeps what you ask it to remember, and forgets it when you say so. Right-click the icon to see or change the list.
-- Knows what it did for you before, and reads your earlier Claude chats when they help, if you allow it.
+- Keeps every conversation you have with it, and remembers them, also after a restart. Say "show our chats" to read them, search them, go on with one or delete it, on the laptop or the phone. Say "new chat" to start fresh.
+- Reads your earlier Claude chats when they help, if you allow it.
 - Knows the plans and notes you wrote, in the folders you choose: Word, Excel, PowerPoint, text and web pages. Papers about banks, loans, identity and passwords are skipped.
 - Everything it remembers is kept in files on your laptop. What fits a request goes to Claude with it. Passwords are left out.
 
@@ -140,6 +141,7 @@ python phone/web/test/run.py
 python laptop/voice/test_second.py
 python laptop/voice/test_ears.py
 python laptop/voice/test_setup.py
+python laptop/voice/test_talks.py
 python laptop/voice/test_clean.py
 ```
 

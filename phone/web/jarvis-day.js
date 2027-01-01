@@ -1,4 +1,4 @@
-/* Jarvis's Daylight look: the sky behind the page, and Jarvis itself, drawn with the same numbers as on the laptop (float.py: orb() small, core() large). Angles are in degrees, clockwise from the right.
+/* Jarvis's studio look: one lamp above the page, solid and still, and Jarvis itself, drawn with the same numbers as on the laptop (float.py: orb() small, core() large). Angles are in degrees, clockwise from the right.
    The page (jarvis.js) says what goes on through JARVIS_DAY.now(); the drawing stops when the page is not in view. */
 window.JARVIS_DAY = (() => {
 const ICE = '159,232,255', AMBER = '#ffb347', R = Math.PI / 180, calm = matchMedia('(prefers-reduced-motion:reduce)'), cv = document.createElement('canvas'), sky = document.createElement('canvas'), g = cv.getContext('2d');
@@ -22,16 +22,13 @@ function draw(t, N) {
   if (w < 116 && N.st !== 'rest') { orb(w / 2, w / 2, w * .42, t); if (N.st === 'work' || N.st === 'ask') arc(w / 2, w / 2, w * .475, -90, shown === null ? 70 : Math.max(8, 360 * shown), w * .035, '#e8823f'); return; }
   N.st === 'rest' ? orb(w / 2, w / 2, w * .455, t) : core(w / 2, w / 2, w * .465, N.st, t, calm.matches ? N.part ?? null : shown);
 }
-/* The sky. Where a phone cannot draw it, the page's own colours stay (web.css). */
+/* The light. Where a phone cannot draw it, the page's own colours stay (web.css). */
 const FRAG = `precision highp float;uniform vec2 R;uniform float T,L,A;uniform vec3 C;
 float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
-float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*ns(p);p=p*2.03+vec2(17.1,9.2);a*=.5;}return s;}
-void main(){vec2 u=gl_FragCoord.xy/R;float k=R.y/R.x,y=u.y;vec3 c=mix(vec3(1.,.835,.755),vec3(.975,.900,.900),smoothstep(0.,.28,y));c=mix(c,vec3(.800,.868,.965),smoothstep(.24,.62,y));c=mix(c,vec3(.560,.715,.930),smoothstep(.6,1.05,y));
-float n=fb(vec2(u.x*1.5+T*.016,y*k*1.15)+fb(vec2(u.x*2.2-T*.01,y*3.))*.9);float n2=fb(vec2(u.x*3.+T*.028,y*k*2.6+5.));float cl=smoothstep(.46,.9,n*.78+n2*.32);c=mix(c,vec3(1.,.985,.975),cl*.82);
-c-=vec3(.10,.075,.035)*smoothstep(.6,.95,n)*smoothstep(.62,.4,n2)*.55;c=mix(c,vec3(1.,.70,.62),smoothstep(.62,.95,fb(vec2(u.x*1.1+9.,y*1.6-T*.012)))*.32*smoothstep(.75,.1,y));
-vec2 p=vec2(u.x-C.x,(u.y-C.y)*k)/C.z;float d=length(p),b=length(p-vec2(0.,-.16));c-=vec3(.34,.24,.13)*exp(-max(b-.95,0.)*3.6)*.55;c+=mix(vec3(.45,.80,1.),vec3(1.,.70,.35),A)*exp(-max(d-1.,0.)*5.)*(.10+.34*L);
-gl_FragColor=vec4(c+(h2(gl_FragCoord.xy)-.5)/85.,1.);}`;
+void main(){vec2 u=gl_FragCoord.xy/R;float k=R.y/R.x,x=abs(u.x-.5),d=(1.-u.y)*k;vec3 c=mix(vec3(.020,.032,.044),vec3(.036,.052,.070),u.y);
+float w=.24+d*.30,e=1.-smoothstep(w*.62,w*1.10,x);c+=mix(vec3(.80,.90,1.),vec3(1.,.82,.58),A*.8)*e*exp(-d*.95)*(.36+.06*L);
+vec2 p=vec2(u.x-C.x,(u.y-C.y)*k)/C.z;float g=length(p);c+=mix(vec3(.30,.66,.95),vec3(1.,.62,.25),A)*exp(-max(g-1.,0.)*3.6)*(.05+.20*L);
+gl_FragColor=vec4(c+(h2(gl_FragCoord.xy)-.5)/62.,1.);}`;
 let G = null, U = null, ask = 0; const start = () => { try {
   G = sky.getContext('webgl', { alpha:false, antialias:false, powerPreference:'low-power' }); if (!G) return; const p = G.createProgram();
   for (const [t, s] of [[G.VERTEX_SHADER, 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'], [G.FRAGMENT_SHADER, FRAG]]) { const x = G.createShader(t); G.shaderSource(x, s); G.compileShader(x); if (!G.getShaderParameter(x, G.COMPILE_STATUS)) throw Error('sky'); G.attachShader(p, x); }

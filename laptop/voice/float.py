@@ -16,7 +16,7 @@ from news import News
 from wake import Wake
 from words import Words
 from typebox import Box
-import allow, friend, memory, reminders, show, stay
+import allow, friend, memory, reminders, show, stay, talks
 from setup import Setup
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -616,6 +616,8 @@ def chime():
 
 NAMED = r"^\s*(?:(?:hey|ok|okay|please|now|jarvis|nova|you can|you)[\s,.]+)*"
 NO = re.compile(NAMED + r"(?:no|nope|nah|don.?t|do not|cancel|stop|never ?mind|nahi)(?:[\s,.]+(?:no|please|thanks|thank you|jarvis|nova|do it|send it|do that|send|it|that|don.?t))*[\s.!]*$", re.I)
+NEW_CHAT = re.compile(r"^\s*(?:(?:hey|ok|okay|please|jarvis|now|and|can you|let.?s|let us)[\s,.]+)*(?:(?:start|open|begin|have|make)\s+)?(?:a\s+)?(?:new|fresh)\s+(?:chat|conversation|talk)(?:[\s,.]+(?:please|jarvis|now|with you))*[\s.!]*$", re.I)
+CHATS = re.compile(r"^\s*(?:(?:hey|ok|okay|please|jarvis|now|and|can you|i want to)[\s,.]+)*(?:show|open|see|bring up)\s+(?:me\s+)?(?:all\s+)?(?:the\s+)?(?:(?:our|your|past|previous|old|earlier)\s+)+(?:chats?|conversations?|talks|chat history)(?:\s+(?:history|with (?:you|jarvis)))?(?:[\s,.]+(?:please|jarvis|now))*[\s.!?]*$", re.I)
 SETTINGS = re.compile(r"^\s*(?:(?:hey|ok|okay|please|now|can you|could you)[\s,.]+)*(?:(?:jarvis|nova)[\s,.]+)?(?:please\s+)?(?:open|show(?: me)?|go to)\s+(?:your|jarvis.?s?|the jarvis)\s+(?:settings?|set ?up)(?:\s+page)?[\s.!]*$", re.I)
 SIT = re.compile(r"^\s*(?:(?:hey|ok|okay|please|now|can you|could you)[\s,.]+)*(?:(?:jarvis|nova)[\s,.]+)?(?:please\s+)?(?:(?:(?:move|put|take)\s+yourself|sit|hang|stay)\b(?:\s+(?:in|at|on|to))?|(?:go|move|come)\s+(?:to|in)(?=.*\b(?:corner|edge)\b))\s*(?:the\s+)?(?=.*\b(?:top|bottom|upper|lower|left|right)\b)(?P<where>[\w\s]{3,40}?)[\s.!]*$", re.I)  # where the island sits
 def seat(words, now="top"):
@@ -1072,6 +1074,8 @@ class Nova:
             said = self.news.say_jobs() if JOBS.match(words) else self.news.say_news()
             if not self.is_far: self.speak(said)
             return said
+        if NEW_CHAT.match(words): talks.new(); self.renew_all(); return "A new chat. What is on your mind?"
+        if CHATS.match(words): self.setup.open_chats(); return "Here are our chats."
         if SETTINGS.match(words): self.setup.open(); return "Here are my settings."
         where = seat(words, self.spot)
         if where: self.sit(where); return f"I sit {SPOTS[where][0][:1].lower() + SPOTS[where][0][1:] if where in ('top', 'bottom') else 'in the ' + where + ' corner'} now."
@@ -1405,7 +1409,7 @@ class Nova:
         else: self.wake_up()
     def menu(self, x, y):
         m = u.CreatePopupMenu()
-        u.AppendMenuW(m, 0, 13, "Turn my microphone off (only Jarvis)" if self.has_mic else "Turn my microphone on"); u.AppendMenuW(m, 0, 14, "Write to me  (Ctrl + Alt + J)"); u.AppendMenuW(m, 0, 40, "What I remember about you")
+        u.AppendMenuW(m, 0, 13, "Turn my microphone off (only Jarvis)" if self.has_mic else "Turn my microphone on"); u.AppendMenuW(m, 0, 14, "Write to me  (Ctrl + Alt + J)"); u.AppendMenuW(m, 0, 42, "Our chats"); u.AppendMenuW(m, 0, 40, "What I remember about you")
         u.AppendMenuW(m, 0, 4, "Turn Jarvis’s voice on" if self.choices.get("mute") else "Mute Jarvis’s voice"); u.AppendMenuW(m, 0, 6, "Stop waiting for “Jarvis”" if self.wake else "Wait for “Jarvis”"); u.AppendMenuW(m, 0 if self.last else 1, 1, "Copy my last words"); u.AppendMenuW(m, 0, 5, "Teach me words"); v = u.CreatePopupMenu(); u.AppendMenuW.argtypes = [W.HMENU, W.UINT, P, W.LPCWSTR]
         for i, (name, word) in enumerate(VOICES): u.AppendMenuW(v, 8 if name == self.choices.get("voice", VOICES[0][0]) else 0, 20 + i, word)
         u.AppendMenuW(m, 0x10, v, "Voice"); u.AppendMenuW(m, 0, 12, "Settings and sign-in"); u.AppendMenuW(m, 0, 2, "Set up hearing"); u.AppendMenuW(m, 0, 10, "My second brain: how I think"); w = u.CreatePopupMenu()
@@ -1425,6 +1429,7 @@ class Nova:
         elif got == 19: self.choices["camera"] = not self.choices.get("camera", True); self.keep_choices(); self.show("done", "", "Your paired phone can see the camera when it asks" if self.choices["camera"] else "No phone can see the camera now", 4)
         elif got and 60 <= got < 66: self.sit(list(SPOTS)[got - 60])
         elif got and 50 <= got < 53: self.set_level(list(LEVELS)[got - 50], True, "the menu here")
+        elif got == 42: threading.Thread(target=self.setup.open_chats, daemon=True).start()
         elif got == 40: memory.facts() or memory.write([]); subprocess.Popen(["notepad.exe", memory.FACTS])
         elif got and got >= 20: self.use_voice(VOICES[got - 20][0])
         elif got == 10: second.way(); subprocess.Popen(["notepad.exe", second.WAY])

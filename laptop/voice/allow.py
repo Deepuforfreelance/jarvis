@@ -5,7 +5,7 @@ import hashlib, json, os, subprocess, time
 from mine import HOME, program
 
 FILE, WHO, APART = os.path.join(HOME, "setup.json"), os.path.join(HOME, "account.json"), os.path.join(HOME, "other-people")
-OWN = ("setup.json", "second.db", "facts.txt", "journal.jsonl", "my-way.txt", "my-words.txt", "my-places.txt", "my-chats", "call-me.txt", "routines.json", "areas.json", "phone.json", "camera.dat", "drafts", "chats")  # all that belongs to one person
+OWN = ("setup.json", "second.db", "facts.txt", "journal.jsonl", "talks.jsonl", "talk-now.json", "my-way.txt", "my-words.txt", "my-places.txt", "my-chats", "call-me.txt", "routines.json", "areas.json", "phone.json", "camera.dat", "drafts", "chats")  # all that belongs to one person
 def load(path):
     try:
         with open(path, encoding="utf8") as f: x = json.load(f); return x if isinstance(x, dict) else {}

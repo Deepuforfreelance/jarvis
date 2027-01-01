@@ -1,7 +1,7 @@
 """Lets the person ask Jarvis from their own phone app. This computer opens no door: every few seconds it asks the app's private database
 whether its owner, signed in on their phone, sent something. Only that sign-in can write there; the key kept here can read those requests and answer them.
 Nothing runs without ~/.claude/nova-voice/phone.json: {"dir": the app's folder, with web/config.json and private/feed-key.txt, "push": the address that passes alerts on}. phone/setup.mjs writes it."""
-import alerts, friend, json, os, re, threading, time, urllib.error, urllib.request
+import alerts, friend, talks, json, os, re, threading, time, urllib.error, urllib.request
 
 HOME = os.environ.get("NOVA_HOME") or os.path.expanduser("~/.claude/nova-voice")
 FILE = os.environ.get("NOVA_PHONE") or os.path.join(HOME, "phone.json")
@@ -61,6 +61,7 @@ class Phone:
             if "cam" in c:  # one record, asked again and again
                 if self.cam_seen.get(id) != x.get("ctx"): self.cam_seen[id] = x.get("ctx"); (self.screen if "screen" in id else self.camera).ask(id, c, (x.get("sentAt") or 0) / 1000)
                 continue
+            if "talks" in c: self.chats(id, c, (x.get("sentAt") or 0) / 1000); continue
             if c.get("mode"): self.mode(id, c, (x.get("sentAt") or 0) / 1000); continue
             age = time.time() - (x.get("sentAt") or 0) / 1000
             words = " ".join((x.get("title") or "").split())[:1000]
@@ -96,6 +97,10 @@ class Phone:
                 self.id = None; return
         if self.done is not None:
             self.ended[self.id] = {"steps": self.last, "task": self.task, "say": self.done[:1800], **({"shot": self.shot} if self.shot else {})}
+            size = lambda **more: len(json.dumps(json.dumps({**self.ended[self.id], **more}, ensure_ascii=False), ensure_ascii=False))
+            while size() > 3700: self.ended[self.id]["say"] = self.ended[self.id]["say"][:-100]
+            pic = getattr(n, "pic", None)  # the drawing of this answer; the database takes 4000 signs in all
+            if pic and self.done in (pic[0], friend.sir(pic[0])) and size(pic=pic[1]) < 3700: self.ended[self.id]["pic"] = pic[1]
             self.reply(self.id, "done", **self.ended[self.id]); self.id = None; return
         a = n.asking; self.last, self.task = self.steps() or self.last, n.task[:160] or self.task
         what = {"steps": self.last, "task": self.task, **({"ask": {"q": self.name(a), "t": a["question"], "d": a["detail"]}} if a else {})}
@@ -123,6 +128,13 @@ class Phone:
         if want == "mute" or want == "unmute" and not is_late: n.mute(want == "mute"); note(f"voice from the phone: {want}")
         w = getattr(n, "news", None)
         if w and not is_late and w.switch(want): note(f"news from the phone: {want[:12]}")
+    def chats(self, id, c, sent):
+        """Our chats, on the phone: the list, one conversation, going on with it, a new one, or taking one out. A late tap changes nothing."""
+        self.soon = time.time() + 25; m = c["talks"] if isinstance(c["talks"], dict) else {}; was = talks.current()
+        if m.get("do") in ("drop", "go", "new") and time.time() - sent > FRESH: m = {"do": "list"}
+        got = talks.serve(m, 3300)
+        if talks.current() != was: self.nova.renew_all()
+        note(f"our chats: {m.get('do')}"); self.reply(id, "done", **({"n": c["n"]} if isinstance(c.get("n"), int) else {}), **got)
     def alerts(self, id, c):
         """The phone asks to be told when a long job is done, or not any more. A first alert shows that it works."""
         is_off = bool(c.get("off")); is_kept = alerts.keep(c["sub"], is_off); has_come = False

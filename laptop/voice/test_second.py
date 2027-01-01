@@ -31,10 +31,10 @@ second.build(); free, named = second.chats(), second.chats(about="bakery")
 num = next((l.split(":")[0] for l in free.splitlines() if "wall" in l), "")
 ok("chats are listed and one is read", bool(num) and "wall is planned" in second.read_chat(num) and "no chat" in second.read_chat("czzzzz"))
 ok("in a mixed chat the part kept apart is left out", all("opening hours bigger" not in second.read_chat(l.split(":")[0]) for l in (free + "\n" + named).splitlines()))
-import memory
-memory.FACTS, memory.JOURNAL = os.path.join(d, "facts.txt"), os.path.join(d, "journal.jsonl")
+import memory, talks
+memory.FACTS, memory.JOURNAL = os.path.join(d, "facts.txt"), os.path.join(d, "journal.jsonl"); talks.FILE, talks.NOW, talks.JOURNAL = (os.path.join(d, n) for n in ("talks.jsonl", "talk-now.json", "journal.jsonl"))
 memory.save("They like tea in the morning"); memory.save("The password is hunter22"); had = memory.facts(); memory.forget("tea")
 ok("facts are kept and forgotten, secrets never kept", had == ["They like tea in the morning"] and memory.facts() == [])
 memory.log("Order bakery flour", "Ordered."); memory.log("Open the planner", "It is open.")
-ok("its own tasks are found, and the part kept apart only by name", "planner" in memory.find("") and "flour" not in memory.find("") and "flour" in memory.find("bakery"))
+ok("its own tasks are found, and the part kept apart only by name", "planner" in talks.find("") and "flour" not in talks.find("") and "flour" in talks.find("bakery"))
 print("FAIL" if bad else "all passed"); sys.exit(1 if bad else 0)
