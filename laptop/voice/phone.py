@@ -1,7 +1,7 @@
 """Lets the person ask Jarvis from their own phone app. This computer opens no door: every few seconds it asks the app's private database
 whether its owner, signed in on their phone, sent something. Only that sign-in can write there; the key kept here can read those requests and answer them.
 Nothing runs without ~/.claude/nova-voice/phone.json: {"dir": the app's folder, with web/config.json and private/feed-key.txt, "push": the address that passes alerts on}. phone/setup.mjs writes it."""
-import alerts, json, os, re, threading, time, urllib.error, urllib.request
+import alerts, friend, json, os, re, threading, time, urllib.error, urllib.request
 
 HOME = os.path.expanduser("~/.claude/nova-voice")
 FILE = os.environ.get("NOVA_PHONE") or os.path.join(HOME, "phone.json")
@@ -107,7 +107,7 @@ class Phone:
         n, w = self.nova, getattr(self.nova, "news", None)
         news = w.for_phone() if w else {}
         while w and len(json.dumps([w.jobs(), news], ensure_ascii=False)) > 2400 and news["list"]: news["list"].pop()  # the database takes at most 4000 letters
-        self.reply(id, "done", **({"n": c["n"]} if isinstance(c.get("n"), int) else {}), **({"jobs": w.jobs(), "news": news, "now": int(time.time())} if w else {}), **({"ask": self.question(n.asking)} if n.asking else {}), asks=n.level_of_asking, talk=n.choices.get("mode", "task"), muted=bool(n.choices.get("mute", False)), mic=bool(n.has_mic), hears=n.state == "hearing", name=bool(n.wake), on=bool(self.nova.is_awake), busy=bool(self.nova.is_working), locked=bool(self.is_locked()))
+        self.reply(id, "done", **({"n": c["n"]} if isinstance(c.get("n"), int) else {}), **({"jobs": w.jobs(), "news": news, "now": int(time.time())} if w else {}), **({"ask": self.question(n.asking)} if n.asking else {}), asks=n.level_of_asking, talk=n.choices.get("mode", "task"), muted=bool(n.choices.get("mute", False)), mic=bool(n.has_mic), hears=n.state == "hearing", name=bool(n.wake), call=friend.call(), on=bool(self.nova.is_awake), busy=bool(self.nova.is_working), locked=bool(self.is_locked()))
     def question(self, a): return {"q": self.name(a), "t": a["question"][:240], "d": a["detail"][:500]}
     def switch(self, want, is_late):
         n = self.nova
@@ -151,4 +151,4 @@ class Phone:
         try: said = self.nova.do_far(words)
         except Exception: said = "Something went wrong on the computer. Please ask again."
         note(f"{words} -> {said or 'stopped'}")
-        if self.id == id: self.done = said or "Stopped."
+        if self.id == id: self.done = friend.sir(said or "Stopped.")

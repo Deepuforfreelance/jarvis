@@ -73,7 +73,9 @@ function drawRun() {
 }
 /* The page. st: rest, hear, work, ask or done. At rest it shows everything on one screen; tab opens one part of it. The parts that change by themselves are in PARTS and are redrawn alone, so nothing jumps. */
 let tab = ''; const st = () => { const x = main() || C.items.get(cur), r = x ? says(x) : {}; return { x, st:rec ? 'hear' : !x || away ? 'rest' : x.st === 'done' ? 'done' : live(x) && r.ask && ctx(x).ans?.q !== r.ask.q ? 'ask' : 'work' }; };
-const hello = () => { const h = new Date().getHours(); return h >= 4 && h < 12 ? 'Good morning.' : h >= 12 && h < 17 ? 'Good afternoon.' : 'Good evening.'; };
+// What Jarvis calls you (call-me.txt on the laptop), such as "sir". The phone keeps it, so it is there before the laptop answers.
+const callYou = v => { try { if (v != null && v !== localStorage.getItem('jarvis-call')) localStorage.setItem('jarvis-call', String(v).slice(0, 24)); return localStorage.getItem('jarvis-call') || ''; } catch { return ''; } };
+const hello = () => { const h = new Date().getHours(), n = callYou(seenMode?.call); return (h >= 4 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : 'Good evening') + (n ? ', ' + esc(n) : '') + '.'; };
 const sheet = (k, h) => `<section class="jsheet" data-k="${k}" role="dialog" aria-modal="true"><div class="jgrab" aria-hidden="true"></div><button class="jx" data-a="jvtab" data-v="" aria-label="Close">${ic('close')}</button>${h}</section>`, part = (id, tag = 'div', c = '') => `<${tag} id="${id}" class="${c}"></${tag}>`;
 const page = () => {
   const { x, st:s } = st(), ball = `<button class="jvo ${{ hear:'hears', ask:'asks', work:'busy' }[s] || ''}" data-a="jvfocus" aria-label="${rec ? 'Send what I said' : 'Speak to Jarvis'}"></button>`, cam = CAM ? CAM.html() : '', pic = shotBox();
@@ -123,7 +125,7 @@ function pop() {
   if (!C) return; let d = $('#jvpop'), a = qOf(); if (a && (answered.has(a.q) || $('#gate')?.open || document.documentElement.classList.contains('covered'))) a = null;
   if (!a) { if (d?.open) { d.close(); d.dataset.q = ''; } return; }
   if (!d) { d = document.createElement('dialog'); d.id = 'jvpop'; d.setAttribute('aria-labelledby', 'jvpopq'); d.addEventListener('cancel', e => e.preventDefault()); d.addEventListener('close', () => setTimeout(pop)); document.body.append(d); }
-  if (d.dataset.q !== a.q) { d.dataset.q = a.q; d.innerHTML = `${BALL}<p class="jpn">Jarvis needs you</p><h2 id="jvpopq">${esc(a.t)}</h2>${a.d ? `<p class="jpd">${esc(a.d)}</p>` : ''}<div class="jpb"><button data-a="jvans" data-v="no" data-q="${esc(a.q)}">No</button><button class="yes" data-a="jvans" data-v="yes" data-q="${esc(a.q)}">Yes</button></div><button class="jph" data-a="jvhalt" data-q="${esc(a.q)}">Stop the whole task</button>`; buzz([35, 70, 35]); }
+  if (d.dataset.q !== a.q) { d.dataset.q = a.q; d.innerHTML = `${BALL}<p class="jpn">${callYou() ? `I need you, ${esc(callYou())}` : 'Jarvis needs you'}</p><h2 id="jvpopq">${esc(a.t)}</h2>${a.d ? `<p class="jpd">${esc(a.d)}</p>` : ''}<div class="jpb"><button data-a="jvans" data-v="no" data-q="${esc(a.q)}">No</button><button class="yes" data-a="jvans" data-v="yes" data-q="${esc(a.q)}">Yes</button></div><button class="jph" data-a="jvhalt" data-q="${esc(a.q)}">Stop the whole task</button>`; buzz([35, 70, 35]); }
   if (!d.open) { document.querySelectorAll('dialog[open]').forEach(o => o !== d && o.id !== 'gate' && o.close()); d.showModal(); d.querySelector('.jpb button')?.focus({ preventScroll:true }); }
 }
 /* The live screen comes by itself while Jarvis works, once you have asked for it, and goes when the work is done. */

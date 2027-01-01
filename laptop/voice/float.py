@@ -16,7 +16,7 @@ from news import News
 from wake import Wake
 from words import Words
 from typebox import Box
-import memory, reminders, stay
+import friend, memory, reminders, stay
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.dirname(os.path.dirname(os.path.dirname(sys.executable)))
@@ -780,7 +780,7 @@ class Nova:
         """What the card shows while it is awake and waits for the next words."""
         self.part = ""
         if self.reply: self.show("hearing", "", self.reply)
-        else: self.show("hearing", "I’m listening", ("Tell me what to do." if self.mode == "task" else "I type what you say into your Claude chat.") + (" Full control is on: I do not ask first." if self.level_of_asking == "full" else "") + " Say “Jarvis, take rest” when you are done.")
+        else: self.show("hearing", friend.hello()[:-1], ("I’m listening. What can I do for you?" if self.mode == "task" else "I type what you say into your Claude chat.") + (" Full control is on: I do not ask first." if self.level_of_asking == "full" else "") + " Say “Jarvis, take rest” when you are done.")
     def keep_choices(self): save(CHOICES, self.choices)
     def far_mode(self, is_on):
         """Woken or put to rest from the person's phone. Gives back what is true now."""
@@ -798,7 +798,7 @@ class Nova:
         if self.is_working: return self.back("Resting after this")
         self.clear(); self.named_at = 0.0
         if is_quiet: return self.show("done", "Resting", "Nobody asked me anything. Say “Jarvis” when you need me." if self.wake else "Nobody asked me anything.", 6)
-        self.show("done", "Resting", "Say “Jarvis” when you need me." if self.wake else "Click me when you need me.", 4); None if is_far else self.speak("Okay, resting.")
+        self.show("done", "Resting", "Say “Jarvis” when you need me." if self.wake else "Click me when you need me.", 4); None if is_far else self.speak("Okay, I’ll rest. Just say my name when you need me.")
     def prepare(self):
         """Gets ready what the next words will need, while they are being said."""
         if self.mode == "chat" or self.is_from_chat:
@@ -1043,7 +1043,7 @@ class Nova:
         self.is_working, self.step, self.replied, self.on_window, self.typing = True, "Thinking", 0.0, None, ""
         self.before = (self.before + [(words[:300], "")])[-20:]; self.spoken, self.used = words, {}
         self.clear(); self.task, self.began = words[:1].upper() + words[1:160], time.time(); self.back()
-        said = self.at_once(words)
+        said = friend.sir(self.at_once(words))
         if said:
             self.is_working, self.done_now, self.named_at = False, (self.done_now + " " + said)[-300:], 0.0; self.keep_task(words, said); self.steps = [(said, "done")]
             if self.before: self.before[-1] = (self.before[-1][0], said)
@@ -1171,7 +1171,7 @@ class Nova:
                 if self.next_voice: self.next_voice[1].kill()
                 self.next_voice = self.new_voice()
     def speak(self, words):
-        self.hush()
+        self.hush(); words = friend.sir(words)
         if self.is_far or self.choices.get("mute") or self.is_awake and self.part: return  # never over the person's own words
         if self.is_awake and self.state == "hearing": self.order({"rest": True})  # it must not hear itself; it listens again right after
         self.ready_voice()
@@ -1326,7 +1326,7 @@ class Nova:
         elif got == 19: self.choices["camera"] = not self.choices.get("camera", True); self.keep_choices(); self.show("done", "", "Your paired phone can see the camera when it asks" if self.choices["camera"] else "No phone can see the camera now", 4)
         elif got and 50 <= got < 53: self.set_level(list(LEVELS)[got - 50], True, "the menu here")
         elif got == 40: memory.facts() or memory.write([]); subprocess.Popen(["notepad.exe", memory.FACTS])
-        elif got and got >= 20: self.choices["voice"] = VOICES[got - 20][0]; save(CHOICES, self.choices); self.tell({"voice": self.choices["voice"]}); self.speak("Hi, I’m Jarvis. This is how I sound.")
+        elif got and got >= 20: self.choices["voice"] = VOICES[got - 20][0]; save(CHOICES, self.choices); self.tell({"voice": self.choices["voice"]}); self.speak("Hi, it’s Jarvis. This is how I sound.")
         elif got == 10: second.way(); subprocess.Popen(["notepad.exe", second.WAY])
         elif got == 13: threading.Thread(target=self.mic, args=(not self.has_mic,), daemon=True).start()
         elif got == 14: self.write_to_me()

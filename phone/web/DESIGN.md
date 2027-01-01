@@ -12,3 +12,4 @@ Daylight sky, soft glass, one dark circle. These rules follow Apple's Human Inte
 8. Words: short, plain, no small capitals. Body 15 to 17 px, never under 13. Big headings are tight (-.025em).
 9. Safe areas are kept at the top and bottom. Less motion, less see-through and more contrast are followed when the phone asks.
 10. A small tap in the hand for a switch, a choice, an answer, and send. Nowhere else.
+11. A live picture fills its box without black edges. Large, it zooms with two fingers or a double tap, and a round cross at the top closes it.

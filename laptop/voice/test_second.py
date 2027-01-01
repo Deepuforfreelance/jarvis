@@ -11,10 +11,19 @@ import second
 bad = 0
 def ok(name, is_ok):
     global bad; bad += not is_ok; print("ok  " if is_ok else "FAIL", name)
+os.makedirs(os.path.join(d, "papers", "bank")); paper = lambda n, t: open(os.path.join(d, "papers", n), "w", encoding="utf8").write(t)
+paper("plan.md", "# Market plan\n\n## Stall\n\nThe Saturday market stall opens at eight and sells lemonade to walkers from the park.\n\n## Money\n\nThe loan for the lemonade stall is paid back in May, a little every month.\n"); paper("dough.md", "# Bakery\n\nThe sourdough starter of the bakery is fed every evening with warm water and rye flour.\n"); paper("bank/a.md", "The lemonade bank account is at the corner of the street, next to the post office.\n"); paper("passwords.txt", "The lemonade shop door opens with the blue card that lies in the first drawer.\n")
+with open(os.path.join(d, "my-places.txt"), "w", encoding="utf8") as f: f.write(os.path.join(d, "papers") + "\n")
 second.build(); all_ = second.recall("opening hours")
 ok("areas are read", second.AREAS == ("bakery", "school", "jarvis", "general") and second.APART == ("bakery",))
 ok("a part kept apart stays out", "bigger" not in all_ and "Kept apart" in second.recall("zzz"))
 ok("it comes when it is named", "bigger" in second.recall("bakery opening hours") and "bigger" in second.recall("opening hours", about="bakery"))
+got = second.recall("lemonade"); num = got.split("number ")[-1][:6]
+ok("the person's papers are found, without money, banks and passwords", "Saturday market" in got and "loan" not in got and "corner" not in got and "drawer" not in got)
+ok("a whole paper can be read, and the part kept apart only by name", "Saturday market" in second.read_chat(num) and "sourdough" not in second.recall("starter rye") and "starter" in second.recall("bakery starter rye"))
+import friend; friend.FILE = os.path.join(d, "call-me.txt"); none = friend.sir("Done.")
+with open(friend.FILE, "w", encoding="utf8") as f: f.write("# a name\nboss\n")
+ok("it uses the name the person likes, once, or none", (none, friend.sir("Done."), friend.sir("Yes, boss."), friend.sir("Send it?")) == ("Done.", "Done, boss.", "Yes, boss.", "Send it, boss?") and "boss" in friend.manner())
 ok("the rest is found", "homework" in second.recall("homework"))
 ok("passwords and addresses are left out", "hunter22" not in second.recall("shop") and "a@b.com" not in second.recall("shop") and "shop" in second.recall("shop"))
 with open(os.path.join(d, "chats", "one", "b.jsonl"), "w", encoding="utf8") as f: f.write("\n".join(json.dumps(r, separators=(',', ':')) for r in say(4, "C:/x", "Paint the school wall blue", "The wall is planned.")))

@@ -1,7 +1,7 @@
 // node phone/web/test/open.js <port> <chrome port>: the launch motion (photographed on its way), a sheet pulled down, tapping fast, and Back.
 const {start}=require('./cdp.js');const [,,port=4796,cp=9397]=process.argv,B0='http://127.0.0.1:'+port;let bad=0;const ok=(n,c,x='')=>{if(!c)bad++;console.log(c?'ok  ':'FAIL',n,c?'':x)};
 (async()=>{const B=await start(+cp);try{const p=await B.page(B0+'/',{w:375,h:812,sat:44,sab:34,ctx:(await B.send('Target.createBrowserContext')).browserContextId,init:'window.SpeechRecognition=window.webkitSpeechRecognition=class{start(){(window.EARS=window.EARS||[]).push(this)}abort(){}};speechSynthesis.speak=()=>{};'});
- await p.until("document.querySelector('#gmail')");await p.wait(900);ok('the sign-in page is not covered',await p.ev("!document.querySelector('#jlaunch')"));
+ await p.until("document.querySelector('#gmail')");for(let i=0;i<25&&await p.ev("!!document.querySelector('#jlaunch')");i++)await p.wait(160);ok('the sign-in page is not covered',await p.ev("!document.querySelector('#jlaunch')"));
  await p.ev("gmail.value='me@example.com';gpass.value='test-only';document.querySelector('#gin').requestSubmit()");await p.until("document.querySelector('#pskip')");await p.ev("pskip.click()");await p.until("document.querySelector('.jvo')");await p.wait(500);
  // as if opened fresh from its icon
  await p.ev("sessionStorage.clear();location.reload()");await p.until("document.querySelector('#jlaunch')");const t0=Date.now();

@@ -28,12 +28,14 @@ Click the picture to watch the launch film (just under 2 minutes, with sound).
 - Learns the names and words you use, so it mishears them less.
 - Works with WhatsApp and Gmail, reads your screen, and can watch and hear your videos.
 - Runs your own routines from one phrase, such as "Good morning".
+- Talks like a friend, and calls you what you like: write it into `call-me.txt`, such as "sir".
 - Sets reminders and timers, and does the last job once more when you say "do that again".
 
 **It remembers**
 
 - Keeps what you ask it to remember, and forgets it when you say so. Right-click the icon to see or change the list.
 - Knows what it did for you before, and reads your earlier Claude chats when they help.
+- Knows the plans and notes you wrote, if you name their folders in `my-places.txt`. Papers about banks, loans, identity and passwords are skipped.
 - Everything it remembers is kept in files on your laptop. What fits a request goes to Claude with it. Passwords are left out.
 
 **It works with Claude**
@@ -50,13 +52,13 @@ Click the picture to watch the launch film (just under 2 minutes, with sound).
 - Keeps your earlier requests, each with a "Do it again" button.
 - Shows the work live, sends a screenshot of the laptop, and tells you what is new in your other apps.
 - Sends an alert when a job is done or needs your answer.
-- Shows your laptop's screen live, also while Jarvis works, and lets you look through its camera. Only the phone you paired can see them.
+- Shows your laptop's screen as live video in full size, also while Jarvis works, and lets you look through its camera. Zoom in with two fingers. Only the phone you paired can see them.
 - Brings a question in front of everything when it needs you. The rest stays grey until you answer.
 
 **It stays yours**
 
 - Turn off Jarvis's microphone, voice, screen reading, news or camera at any time. This does not touch the microphone for other apps.
-- The live screen and the camera picture are encrypted. They are never saved unless you press Save picture, and the laptop shows a red sign for as long as they are on. The live screen hides itself while a password program is open.
+- The live screen and the camera picture are encrypted. They go straight from the laptop to the phone; when the networks do not allow that, they pass through your own Supabase project, locked. To find each other, the two ask a free address service of Cloudflare or Google, which sees their internet addresses but never the picture. They are never saved unless you press Save picture, and the laptop shows a red sign for as long as they are on. The live screen hides itself while a password program is open.
 - Passwords and payments are always left to you.
 
 ## What you need
