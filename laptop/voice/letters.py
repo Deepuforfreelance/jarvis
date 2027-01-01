@@ -4,7 +4,7 @@ import json, os, re, subprocess, sys, threading, time
 from mine import program
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HOME = os.path.expanduser("~/.claude/nova-voice")
+HOME = os.environ.get("NOVA_HOME") or os.path.expanduser("~/.claude/nova-voice")
 SEEN = os.path.join(HOME, f"seen-{os.environ.get('NOVA_PORT', '47613')}.json")  # who and what the emails read just now are about, for the questions; gone when this ends
 GMAIL, DAYS = ("mcp__claude_ai_Gmail", "mcp__claude_ai_Gmail_f8576a49"), "mcp__claude_ai_Google_Calendar"
 READS = [f"{g}__{t}" for g in GMAIL for t in ("search_threads", "get_thread", "get_message", "list_drafts", "get_draft", "list_labels", "create_draft")] + [f"{DAYS}__{t}" for t in ("list_events", "search_events", "get_event", "list_calendars", "suggest_time")]

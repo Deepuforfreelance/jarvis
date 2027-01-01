@@ -133,7 +133,7 @@ class Hearing:
     def __init__(self):
         self.key, self.next, self.p = secrets.token_urlsafe(18), queue.Queue(), None
         self.is_setup, self.other, self.more = False, "", []
-        self.folder = os.environ.get("NOVA_PROFILE") or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(sys.executable))), "chrome")
+        self.folder = os.environ.get("NOVA_PROFILE") or os.path.join((os.environ.get("NOVA_HOME") or os.path.dirname(os.path.dirname(os.path.dirname(sys.executable)))), "chrome")
         places = [os.path.join(os.environ.get(v, ""), "Google", "Chrome", "Application", "chrome.exe") for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")]
         self.chrome = next((x for x in places if os.path.exists(x)), None)
         if not self.chrome: raise RuntimeError("I need Google Chrome to hear you")
@@ -195,7 +195,7 @@ class Hearing:
     def do(self, word):
         self.next.put(word)
 
-HOME = os.path.dirname(os.path.dirname(os.path.dirname(sys.executable)))
+HOME = (os.environ.get("NOVA_HOME") or os.path.dirname(os.path.dirname(os.path.dirname(sys.executable))))
 k = C.WinDLL("kernel32")
 k.CreateEventW.restype = k.CreateMutexW.restype = W.HANDLE
 k.WaitForSingleObject.argtypes, k.SetEvent.argtypes, k.ResetEvent.argtypes, k.ReleaseMutex.argtypes = [W.HANDLE, W.DWORD], [W.HANDLE], [W.HANDLE], [W.HANDLE]
@@ -359,7 +359,7 @@ def own():
 def is_mic_off():
     """The person switched Jarvis's microphone off. Only this program obeys it: other programs keep theirs."""
     try:
-        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(sys.executable))), f"float-choices-{PORT}.json"), encoding="utf8") as f: return json.load(f).get("mic", True) is False
+        with open(os.path.join((os.environ.get("NOVA_HOME") or os.path.dirname(os.path.dirname(os.path.dirname(sys.executable)))), f"float-choices-{PORT}.json"), encoding="utf8") as f: return json.load(f).get("mic", True) is False
     except (OSError, ValueError): return False
 
 def main():

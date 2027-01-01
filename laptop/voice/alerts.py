@@ -1,7 +1,7 @@
 """Tells the person's own phone that a long job is done, or that somebody waits for their answer. The words go to their own page, which passes them, locked, to the phone's alert service."""
 import ctypes as C, json, os, time, urllib.parse, urllib.request
 
-HOME = os.path.expanduser("~/.claude/nova-voice")
+HOME = os.environ.get("NOVA_HOME") or os.path.expanduser("~/.claude/nova-voice")
 FILE = os.environ.get("NOVA_PHONE") or os.path.join(HOME, "phone.json")
 SUBS = FILE[:-5] + "-alerts.json"  # the phones that asked for alerts
 CHOICES = os.path.join(HOME, f"float-choices-{os.environ.get('NOVA_PORT', '47613')}.json")

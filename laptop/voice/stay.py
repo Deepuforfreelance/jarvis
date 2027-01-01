@@ -2,7 +2,7 @@
 import ctypes as C, ctypes.wintypes as W, os, subprocess, sys, time
 
 PORT = os.environ.get("NOVA_PORT", "47613")
-HOME = os.path.dirname(os.path.dirname(os.path.dirname(sys.executable)))
+HOME = (os.environ.get("NOVA_HOME") or os.path.dirname(os.path.dirname(os.path.dirname(sys.executable))))
 FAULT = os.path.join(HOME, f"jarvis-fault-{PORT}.txt")  # what Python said at the last crash
 def is_keeper(): return "NOVA_KEPT" not in os.environ and (PORT == "47613" or "NOVA_STAY" in os.environ)
 def is_again(): return os.environ.get("NOVA_KEPT") == "again"

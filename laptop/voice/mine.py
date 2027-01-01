@@ -2,7 +2,7 @@
 put right what the speech recognition misheard. Only the dictated words and that list are sent, to the person's own Claude account."""
 import difflib, glob, json, os, re, shutil, subprocess, sys, threading, time
 
-HOME = os.path.dirname(os.path.dirname(os.path.dirname(sys.executable)))
+HOME = (os.environ.get("NOVA_HOME") or os.path.dirname(os.path.dirname(os.path.dirname(sys.executable))))
 LIST = os.environ.get("NOVA_WORDS") or os.path.join(HOME, "my-words.txt")
 START = """# Words Jarvis should know. One on each line.
 # To fix something she keeps mishearing, write:   what she hears = what you mean

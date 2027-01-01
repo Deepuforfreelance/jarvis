@@ -1,10 +1,10 @@
-"""Nova as a small icon that stays on the screen, over every window. Click it or use the shortcut, talk, and the words are typed
+"""Nova as a small island on the edge of the screen, over every window, that grows smoothly into a large one when it is called. Click it or use the shortcut, talk, and the words are typed
 into the message box of the Claude window; Enter is left to the person. She never presses anything in Claude.
 Hearing is done by ears.py. A chat where Nova is awake follows along through a local connection that needs a key from the person's own folder."""
 if __name__ == "__main__":  # a second, tiny copy only looks after this one: if it ever crashes or hangs, it is started again
     import os, stay
     if stay.is_keeper(): stay.keep(__file__)
-import array, base64, ctypes as C, ctypes.wintypes as W, json, math, os, re, secrets, socket, subprocess, sys, threading, time, urllib.parse, wave, winsound
+import array, base64, ctypes as C, ctypes.wintypes as W, json, math, os, random, re, secrets, socket, subprocess, sys, threading, time, types, urllib.parse, wave, winsound
 
 from brain import Brain
 from mine import LIST, Polish, learn, lines
@@ -16,16 +16,18 @@ from news import News
 from wake import Wake
 from words import Words
 from typebox import Box
-import friend, memory, reminders, stay
+import allow, friend, memory, reminders, show, stay
+from setup import Setup
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HOME = os.path.dirname(os.path.dirname(os.path.dirname(sys.executable)))
+HOME = (os.environ.get("NOVA_HOME") or os.path.dirname(os.path.dirname(os.path.dirname(sys.executable))))
 PORT = int(os.environ.get("NOVA_PORT", "47613"))
 TARGET = os.environ.get("NOVA_TARGET", "claude.exe").lower()  # the program whose message box gets the words
 CHOICES, DOOR = os.path.join(HOME, f"float-choices-{PORT}.json"), os.path.join(HOME, f"float-{PORT}.json")
 HIDDEN = 0x08000000
 u, g32, k, gp = C.WinDLL("user32"), C.WinDLL("gdi32"), C.WinDLL("kernel32", use_last_error=True), C.WinDLL("gdiplus")
-F, P, INK = C.c_float, C.c_void_p, 0xFF17212B
+F, P = C.c_float, C.c_void_p
+AlphaBlend = C.WinDLL("msimg32").AlphaBlend
 LP = C.c_ssize_t
 PROC = C.WINFUNCTYPE(LP, W.HWND, W.UINT, W.WPARAM, LP)
 ENUM = C.WINFUNCTYPE(W.BOOL, W.HWND, LP)
@@ -36,10 +38,11 @@ for f, back, args in [
     (u.GetWindowThreadProcessId, W.DWORD, [W.HWND, P]), (u.EnumWindows, W.BOOL, [ENUM, LP]), (u.IsWindowVisible, W.BOOL, [W.HWND]), (u.IsIconic, W.BOOL, [W.HWND]), (u.ShowWindow, W.BOOL, [W.HWND, C.c_int]), (u.GetWindowTextLengthW, C.c_int, [W.HWND]),
     (u.SetWindowPos, W.BOOL, [W.HWND, W.HWND, C.c_int, C.c_int, C.c_int, C.c_int, W.UINT]), (u.CreatePopupMenu, W.HMENU, []), (u.AppendMenuW, W.BOOL, [W.HMENU, W.UINT, P, W.LPCWSTR]), (u.TrackPopupMenu, C.c_int, [W.HMENU, W.UINT, C.c_int, C.c_int, C.c_int, W.HWND, P]), (u.DestroyMenu, W.BOOL, [W.HMENU]),
     (u.MonitorFromPoint, W.HANDLE, [W.POINT, W.DWORD]), (u.GetMonitorInfoW, W.BOOL, [W.HANDLE, P]), (u.SendInput, W.UINT, [W.UINT, P, C.c_int]), (u.OpenClipboard, W.BOOL, [W.HWND]), (u.SetClipboardData, W.HANDLE, [W.UINT, W.HANDLE]),
-    (g32.CreateCompatibleDC, W.HDC, [W.HDC]), (g32.SelectObject, W.HANDLE, [W.HDC, W.HANDLE]), (g32.DeleteObject, W.BOOL, [W.HANDLE]), (g32.DeleteDC, W.BOOL, [W.HDC]), (g32.BitBlt, W.BOOL, [W.HDC, C.c_int, C.c_int, C.c_int, C.c_int, W.HDC, C.c_int, C.c_int, W.DWORD]), (u.UpdateLayeredWindowIndirect, W.BOOL, [W.HWND, P]), (g32.CreateDIBSection, W.HANDLE, [W.HDC, P, W.UINT, P, W.HANDLE, W.DWORD]),
+    (g32.CreateCompatibleDC, W.HDC, [W.HDC]), (g32.SelectObject, W.HANDLE, [W.HDC, W.HANDLE]), (g32.DeleteObject, W.BOOL, [W.HANDLE]), (g32.DeleteDC, W.BOOL, [W.HDC]), (g32.BitBlt, W.BOOL, [W.HDC, C.c_int, C.c_int, C.c_int, C.c_int, W.HDC, C.c_int, C.c_int, W.DWORD]), (u.UpdateLayeredWindowIndirect, W.BOOL, [W.HWND, P]), (g32.StretchBlt, W.BOOL, [W.HDC, C.c_int, C.c_int, C.c_int, C.c_int, W.HDC, C.c_int, C.c_int, C.c_int, C.c_int, W.DWORD]), (g32.SetStretchBltMode, C.c_int, [W.HDC, C.c_int]), (AlphaBlend, W.BOOL, [W.HDC, C.c_int, C.c_int, C.c_int, C.c_int, W.HDC, C.c_int, C.c_int, C.c_int, C.c_int, W.DWORD]), (g32.CreateDIBSection, W.HANDLE, [W.HDC, P, W.UINT, P, W.HANDLE, W.DWORD]),
     (k.OpenProcess, W.HANDLE, [W.DWORD, W.BOOL, W.DWORD]), (k.QueryFullProcessImageNameW, W.BOOL, [W.HANDLE, W.DWORD, W.LPWSTR, P]), (k.CloseHandle, W.BOOL, [W.HANDLE]), (k.CreateMutexW, W.HANDLE, [P, W.BOOL, W.LPCWSTR]), (k.GetModuleHandleW, W.HMODULE, [W.LPCWSTR]),
     (k.GlobalAlloc, W.HANDLE, [W.UINT, C.c_size_t]), (k.GlobalLock, P, [W.HANDLE]), (k.GlobalUnlock, W.BOOL, [W.HANDLE]),
 ]: f.restype, f.argtypes = back, args
+moves = W.BOOL(True); u.SystemParametersInfoW(0x1042, 0, C.byref(moves), 0); IS_STILL = not moves.value  # the person switched movement off in Windows
 
 AWAKE = os.path.join(HOME, f"float-awake-{PORT}.json")
 LOG = os.path.join(HOME, "jarvis-log.txt" if PORT == 47613 else f"jarvis-log-{PORT}.txt")
@@ -111,10 +114,9 @@ def core(g, x, y, r, mood, level, t, part, spin=None):
         start = -90 if part is not None else spin * 45 % 360; sweep = max(8, 360 * part) if part is not None else 70
         arc(g, x, y, r * 0.94, start, sweep, 3.4 * z, AMBER); d = math.radians(start + sweep); disc(g, x + math.cos(d) * r * 0.94, y + math.sin(d) * r * 0.94, (3.4 + 0.7 * math.sin(t * 5)) * z, 0xFFFFFFFF)
 
-SIDE = 18  # how far the speaker button sits from the middle, both ways
 def speaker(g, x, y, r, is_muted):
     """The mute button: a speaker, crossed out while her voice is off."""
-    disc(g, x, y, r + r * 0.14, 0xFFFFFFFF); disc(g, x, y, r, 0xFFC92F3C if is_muted else INK)
+    disc(g, x, y, r, 0xFFC92F3C if is_muted else 0xFF22303A)
     pts, b = (Spot * 6)(*[Spot(x + r * a, y + r * c) for a, c in ((-.6, -.2), (-.3, -.2), (.05, -.5), (.05, .5), (-.3, .2), (-.6, .2))]), solid(0xFFFFFFFF)
     gp.GdipFillPolygon(g, b, pts, 6, 0); gp.GdipDeleteBrush(b); p = pen(0xFFFFFFFF, r * 0.16)
     if is_muted:
@@ -127,7 +129,7 @@ EAR = {"is": "wait"}  # what the microphone does now: off, wait (only for the na
 def mic(g, x, y, r):
     """The microphone button, always there: red and crossed out while it is off, bright while it listens, dark while it only waits for the name."""
     how = EAR["is"]; ink = 0xFF062018 if how == "open" else 0xFFFFFFFF
-    disc(g, x, y, r + r * 0.14, 0xFFFFFFFF); disc(g, x, y, r, 0xFFC92F3C if how == "off" else 0xFF3DE0A0 if how == "open" else INK)
+    disc(g, x, y, r, 0xFFC92F3C if how == "off" else 0xFF3DE0A0 if how == "open" else 0xFF22303A)
     rounded(g, x - r * .2, y - r * .62, r * .4, r * .72, r * .2, ink); p = pen(ink, r * 0.14)
     gp.GdipDrawArc(g, p, F(x - r * .38), F(y - r * .42), F(r * .76), F(r * .76), F(0), F(180)); gp.GdipDrawLine(g, p, F(x), F(y + r * .34), F(x), F(y + r * .6))
     gp.GdipDeletePen(p)
@@ -135,198 +137,277 @@ def mic(g, x, y, r):
         for c, w in ((0xFFC92F3C, .34), (0xFFFFFFFF, .16)): p = pen(c, r * w); gp.GdipDrawLine(g, p, F(x - r * .58), F(y - r * .58), F(x + r * .58), F(y + r * .58)); gp.GdipDeletePen(p)
 
 WORD = {"done": "Done", "now": "Now", "todo": "Next", "failed": "Failed", "act": ""}
-class Picture:
-    """What is on the screen now, as a bitmap with soft edges. (cx, cy) is the place Jarvis was dragged to; core is the middle of what is drawn there."""
-    def __init__(self, mood, title, words, level, t, z, is_left, is_muted=False, is_over=False, choices=(), mode="task", task="", steps=(), room=None, status="", progress=None):
-        r, edge = 25 * z, 12 * z
-        family = P()
-        if gp.GdipCreateFontFamilyFromName(C.c_wchar_p("Bahnschrift"), None, C.byref(family)): family = new(gp.GdipCreateFontFamilyFromName, C.c_wchar_p("Segoe UI"), None)
-        def font(size, style): f = P(); gp.GdipCreateFont(family, F(size * z), style, 2, C.byref(f)); return f
-        big, bold, plain, small, label, name = fonts = font(20, 1), font(14.5, 1), font(15.5, 0), font(13.5, 0), font(13.5, 1), font(19, 1)
-        shape = new(gp.GdipCreateStringFormat, 0, 0)
-        probe = P(); gp.GdipCreateBitmapFromScan0(1, 1, 0, 0xE200B, None, C.byref(probe)); pg = new(gp.GdipGetImageGraphicsContext, probe); gp.GdipSetTextRenderingHint(pg, 4)
-        def measure(s, f, wide):
-            got = RectF(); gp.GdipMeasureString(pg, C.c_wchar_p(s), -1, f, C.byref(RectF(0, 0, wide, 900 * z)), shape, C.byref(got), None, None); return math.ceil(got.w), math.ceil(got.h)
-        live = status if status.startswith("“") else ""  # words that are being said while it works
-        # From the top: what was asked, each step, then what it says now.
-        rows = [(s, f, c, m) for s, f, c, m in ((task, big, 0xFFFFFFFF, None), *((s, small if m == "act" else bold if m == "now" else plain, 0xFFFFFFFF if m == "now" else AMBER if m == "act" else PALE, m) for s, m in steps), (title, big if not task else bold, 0xFFFFFFFF, None), (words, plain, 0xFFDFF7FF, None), (live, small, AMBER, None)) if s]
-        has_card, bw, zone, side, big_r = bool(rows or choices), 306 * z, 170 * z, 16 * z, 74 * z
-        inset = lambda m: 58 * z if m else 0
-        tall = [measure(s, f, bw - inset(m))[1] + (5 if m else 6) * z for s, f, c, m in rows]
-        if task and rows: tall[0] += 5 * z
-        if steps and (title or words or live):
-            i = next(i for i, x in enumerate(rows) if x[3] is None and i > (1 if task else 0)); tall[i - 1] += 7 * z  # room between the steps and what it says
-        answers, rest = [w for w in choices if w in ("Yes", "No")], [w for w in choices if w not in ("Yes", "No")]
-        need = sum(tall) + 46 * z
-        high = max(zone, need + 2 * side)
-        ball = 2 * (r + edge)
-        self.w, self.h = (int(zone + bw + side + edge), int(high + edge)) if has_card else (int(ball), int(ball))
-        self.cx, self.cy = int(self.w - r - edge if is_left else r + edge), int(self.h / 2)
-        if room: self.cy = int(max(r + edge, min(self.h - r - edge, min(max(self.h / 2, self.h - room[1]), room[0]))))  # the panel stays on the screen when it was put in a corner
-        self.core, self.r = (self.cx, self.cy), r
-        if has_card: self.core, self.r = (self.w - edge / 2 - zone / 2 if is_left else edge / 2 + zone / 2, self.h / 2), big_r
-        self.mute = (self.core[0] + (54 if has_card else SIDE) * z, self.core[1] + (54 if has_card else SIDE) * z)
-        head = (C.c_uint32 * 11)(40, self.w, (-self.h) & 0xFFFFFFFF, 1 | 32 << 16)
-        bits = P(); self.bitmap = g32.CreateDIBSection(None, head, 0, C.byref(bits), None, 0)
-        self.image = P(); gp.GdipCreateBitmapFromScan0(self.w, self.h, self.w * 4, 0xE200B, bits, C.byref(self.image))
-        g = new(gp.GdipGetImageGraphicsContext, self.image); gp.GdipSetSmoothingMode(g, 4); gp.GdipSetTextRenderingHint(g, 4)
-        self.buttons = []
-        def text(s, f, c, x, y, w, h):
-            b = solid(c); gp.GdipDrawString(g, C.c_wchar_p(s), -1, f, C.byref(RectF(x, y, w, h)), shape, b); gp.GdipDeleteBrush(b)
-        def button(key, word, bx, by, wide, tall, is_lit):
-            rounded(g, bx, by, wide, tall, 3 * z, AMBER if is_lit else 0x809FE8FF)
-            if not is_lit: rounded(g, bx + z, by + z, wide - 2 * z, tall - 2 * z, 2 * z, 0xFF0B1C26)
-            w, h = measure(word, label, wide * 2); text(word, label, 0xFF14100A if is_lit else 0xFFDFF7FF, bx + (wide - w) / 2, by + (tall - h) / 2 + z, w + 2, h + 2)
-            self.buttons.append((key, bx, by, bx + wide, by + tall))
-        if has_card:
-            px, py, pw, ph = edge / 2, edge / 2, self.w - edge, self.h - edge; X, Y = self.core
-            for i in range(4): rounded(g, px - i * z, py + (1 - i) * z, pw + 2 * i * z, ph + 2 * i * z, 14 * z + i * z, 0x1403070B)
-            rounded(g, px, py, pw, ph, 14 * z, 0xFF2B4A58); rounded(g, px + z, py + z, pw - 2 * z, ph - 2 * z, 13 * z, 0xFF061018)
-            for i in range(6): disc(g, X, Y, big_r * (0.95 - i * 0.13), 0x0C2C8FB0)  # a soft light behind the core
-            x, top = (px + side if is_left else px + zone), py + max(side, (ph - need) / 2)
-            for (s, f, c, m), h in zip(rows, tall):
-                if m and m != "act":
-                    is_now, y = m == "now", top + 10 * z; color = AMBER if is_now else 0xFFFF8A80 if m == "failed" else 0xFF7FD8F5 if m == "done" else 0xFF8AA5B1
-                    text(WORD[m], label, color, x, top + z, 58 * z, h)
-                    if not is_left:  # from the core to its step
-                        dy = max(-0.8 * big_r, min(0.8 * big_r, y - Y)); sx = X + math.sqrt(big_r ** 2 - dy ** 2) + 2 * z; ex = x - 5 * z; mix = (0xFF if is_now else 0x66) << 24 | color & 0xFFFFFF
-                        if sx < ex:
-                            line(g, sx, Y + dy, ex, y, (1.8 if is_now else 1.1) * z, mix); disc(g, sx, Y + dy, (2.8 if is_now else 2) * z, color)
-                            if is_now: q = t * 0.7 % 1; disc(g, sx + (ex - sx) * q, Y + dy + (y - Y - dy) * q, 2 * z, 0xFFFFFFFF)
-                text(s, f, c, x + inset(m), top, bw - inset(m) + 2, h + 2); top += h
-            by = py + ph - side - 32 * z
-            if answers:
-                for i, word in enumerate(answers): button(word.lower(), word, x + i * 104 * z, by, 97 * z, 32 * z, word == "Yes")
-            else:
-              for i, (key, word) in enumerate((("task", "Task mode"), ("chat", "Chat mode"))): button(key, word, x + i * 104 * z, by, 97 * z, 32 * z, key == mode)
-            for word in rest: button(word.lower(), word, x + 208 * z, by, 90 * z, 32 * z, False)
-            core(g, X, Y, big_r, mood, level, t, far(progress))
-            state = "Waiting" if mood == "ask" else "Listening" if live else status or {"hearing": "Listening", "thinking": "Working", "problem": "Problem", "resting": "Resting"}.get(mood, "Ready")
-            for s, f, c, dy in (("Jarvis", name, 0xFFFFFFFF, -9), (state, small, AMBER, 11)): w, h = measure(s, f, zone); text(s, f, c, X - w / 2, Y + dy * z - h / 2, w + 3, h + 2)
-        else: orb(g, *self.core, r, mood, level, t)
-        gp.GdipDeleteGraphics(pg); gp.GdipDisposeImage(probe)
-        if is_muted or is_over: speaker(g, *self.mute, 11 * z, is_muted)
-        mic(g, 2 * self.core[0] - self.mute[0], self.mute[1], 11 * z)
-        gp.GdipFlush(g, 1); gp.GdipDeleteGraphics(g)
-        for f in fonts: gp.GdipDeleteFont(f)
-        gp.GdipDeleteStringFormat(shape); gp.GdipDeleteFontFamily(family)
-    def close(self):
-        gp.GdipDisposeImage(self.image); g32.DeleteObject(self.bitmap)
+class Ink:
+    """The letters, and how large they come out."""
+    def __init__(self, z):
+        self.z, self.fonts, self.sizes = z, {}, {}; self.bold, self.is_semi = self.family("Segoe UI Semibold"); self.thin, _ = self.family("Segoe UI")
+        self.many, self.one = new(gp.GdipCreateStringFormat, 0x2000, 0), new(gp.GdipCreateStringFormat, 0x1000, 0)  # whole lines only; a single line
+        for s in (self.many, self.one): gp.GdipSetStringFormatTrimming(s, 4 if s is self.many else 3)
+        gp.GdipSetStringFormatLineAlign(self.one, 1); self.paper = Canvas(4, 4)
+    def family(self, name):
+        f = P(); is_there = not gp.GdipCreateFontFamilyFromName(C.c_wchar_p(name), None, C.byref(f))
+        return (f, True) if is_there else (new(gp.GdipCreateFontFamilyFromName, C.c_wchar_p("Arial"), None), False)
+    def font(self, size, is_bold):
+        if (size, is_bold) not in self.fonts: f = P(); gp.GdipCreateFont(self.bold if is_bold else self.thin, F(size * self.z), 1 if is_bold and not self.is_semi else 0, 2, C.byref(f)); self.fonts[size, is_bold] = f
+        return self.fonts[size, is_bold]
+    def measure(self, s, size, is_bold=False, wide=9999):
+        key = s, size, is_bold, wide
+        if key not in self.sizes:
+            if len(self.sizes) > 400: self.sizes.clear()
+            got = RectF(); gp.GdipMeasureString(self.paper.g, C.c_wchar_p(s), -1, self.font(size, is_bold), C.byref(RectF(0, 0, wide, 4000)), self.many, C.byref(got), None, None); self.sizes[key] = math.ceil(got.w), math.ceil(got.h)
+        return self.sizes[key]
+    def write(self, g, s, size, is_bold, color, x, y, w, h, align=None):
+        """align: a single line in the middle of its height, 0 left, 1 centred, 2 right. None: as many lines as there is room for."""
+        b, shape = solid(color), self.many if align is None else self.one
+        if align is not None: gp.GdipSetStringFormatAlign(shape, align)
+        gp.GdipDrawString(g, C.c_wchar_p(s), -1, self.font(size, is_bold), C.byref(RectF(x, y, w, h)), shape, b); gp.GdipDeleteBrush(b)
 
-class Pill:
-    """Jarvis at work while nobody talks to it: one slim line, so that it covers next to nothing. It goes to the other end of the screen when the hands need its place."""
-    W, H = 330, 42
-    def __init__(self, words, clock, mood, level, t, z):
-        edge = 6 * z; w, h = self.W * z, self.H * z; self.w, self.h = int(w + 2 * edge), int(h + 2 * edge); self.cx = self.cy = 0; self.buttons = []
-        bits = P(); self.bitmap = g32.CreateDIBSection(None, (C.c_uint32 * 11)(40, self.w, (-self.h) & 0xFFFFFFFF, 1 | 32 << 16), 0, C.byref(bits), None, 0)
-        self.image = P(); gp.GdipCreateBitmapFromScan0(self.w, self.h, self.w * 4, 0xE200B, bits, C.byref(self.image))
-        g = new(gp.GdipGetImageGraphicsContext, self.image); gp.GdipSetSmoothingMode(g, 4); gp.GdipSetTextRenderingHint(g, 4)
-        for i in range(4): rounded(g, edge - i * z, edge + (1 - i) * z, w + 2 * i * z, h + 2 * i * z, h / 2 + i * z, 0x1403070B)
-        rounded(g, edge, edge, w, h, h / 2, 0xFF2B4A58); rounded(g, edge + z, edge + z, w - 2 * z, h - 2 * z, h / 2 - z, 0xFF061018)
-        mid = edge + h / 2; self.core, self.r = (mid, mid), h / 2 - 5 * z; core(g, mid, mid, self.r, mood, level, t, None); disc(g, mid, mid, self.r * 0.2, 0xFFFFFFFF); self.mute = (-9999, -9999)
-        family = new(gp.GdipCreateFontFamilyFromName, C.c_wchar_p("Segoe UI"), None); shape = new(gp.GdipCreateStringFormat, 0x1000, 0); gp.GdipSetStringFormatTrimming(shape, 3); gp.GdipSetStringFormatLineAlign(shape, 1); fonts = []
-        def text(s, size, style, c, x, wide, align=0):
-            f = P(); gp.GdipCreateFont(family, F(size * z), style, 2, C.byref(f)); fonts.append(f); b = solid(c); gp.GdipSetStringFormatAlign(shape, align)
-            gp.GdipDrawString(g, C.c_wchar_p(s), -1, f, C.byref(RectF(x, edge, wide, h)), shape, b); gp.GdipDeleteBrush(b)
-        stop, write = edge + w - 22 * z, edge + w - 54 * z; left = edge + h + 2 * z
-        text(clock, 12.5, 0, AMBER, write - 58 * z, 40 * z, 2); text(words, 14, 0, 0xFFFFFFFF, left, write - 58 * z - left)
-        for x in (write, stop): disc(g, x, mid, 14 * z, 0xFF14303D)
-        rounded(g, stop - 4.5 * z, mid - 4.5 * z, 9 * z, 9 * z, 2 * z, 0xFFFFFFFF)
-        line(g, write - 5 * z, mid + 5 * z, write + 4 * z, mid - 4 * z, 3 * z, 0xFFFFFFFF); line(g, write - 6 * z, mid + 6.5 * z, write - 2 * z, mid + 6.5 * z, 1.4 * z, 0xFFFFFFFF)
-        for key, x in (("write", write), ("stop", stop)): self.buttons.append((key, x - 16 * z, edge, x + 16 * z, edge + h))
-        gp.GdipFlush(g, 1); gp.GdipDeleteGraphics(g)
-        for f in fonts: gp.GdipDeleteFont(f)
-        gp.GdipDeleteStringFormat(shape); gp.GdipDeleteFontFamily(family)
-    def close(self): gp.GdipDisposeImage(self.image); g32.DeleteObject(self.bitmap)
-
-class Panel:
-    """Jarvis awake: a panel as high as the screen, at its side. The core, what is asked and done now, what was said before, and the buttons."""
-    def __init__(self, w, h, z, mood, title, words, level, t, is_muted=False, choices=(), mode="task", task="", steps=(), status="", progress=None, before=(), is_left=False):
-        self.w, self.h, self.cx, self.cy, self.buttons = w, h, 0, 0, []
-        family = P()
-        if gp.GdipCreateFontFamilyFromName(C.c_wchar_p("Bahnschrift"), None, C.byref(family)): family = new(gp.GdipCreateFontFamilyFromName, C.c_wchar_p("Segoe UI"), None)
-        def font(size, style): f = P(); gp.GdipCreateFont(family, F(size * z), style, 2, C.byref(f)); return f
-        big, bold, plain, small, label, name = fonts = font(23, 1), font(16, 1), font(16, 0), font(14, 0), font(14, 1), font(25, 1)
-        shape = new(gp.GdipCreateStringFormat, 0, 0)
-        bits = P(); self.bitmap = g32.CreateDIBSection(None, (C.c_uint32 * 11)(40, w, (-h) & 0xFFFFFFFF, 1 | 32 << 16), 0, C.byref(bits), None, 0)
-        self.image = P(); gp.GdipCreateBitmapFromScan0(w, h, w * 4, 0xE200B, bits, C.byref(self.image))
-        g = new(gp.GdipGetImageGraphicsContext, self.image); gp.GdipSetSmoothingMode(g, 4); gp.GdipSetTextRenderingHint(g, 4)
-        def measure(s, f, wide):
-            got = RectF(); gp.GdipMeasureString(g, C.c_wchar_p(s), -1, f, C.byref(RectF(0, 0, wide, 900 * z)), shape, C.byref(got), None, None); return math.ceil(got.w), math.ceil(got.h)
-        def text(s, f, c, x, y, w, h):
-            b = solid(c); gp.GdipDrawString(g, C.c_wchar_p(s), -1, f, C.byref(RectF(x, y, w, h)), shape, b); gp.GdipDeleteBrush(b)
-        def button(key, word, bx, by, wide, tall, is_lit):
-            rounded(g, bx, by, wide, tall, 3 * z, AMBER if is_lit else 0xFF52808F)
-            if not is_lit: rounded(g, bx + z, by + z, wide - 2 * z, tall - 2 * z, 2 * z, 0xFF0B1C26)
-            tw, th = measure(word, bold, wide); text(word, bold, 0xFF14100A if is_lit else 0xFFDFF7FF, bx + (wide - tw) / 2, by + (tall - th) / 2 + z, tw + 2, th + 2); self.buttons.append((key, bx, by, bx + wide, by + tall))
-        gp.GdipGraphicsClear(g, C.c_uint32(0xFF061018)); edge = w - 0.75 * z if is_left else 0.75 * z; line(g, edge, 0, edge, h, 1.5 * z, 0xFF2B4A58)
-        side = 24 * z; wide = w - 2 * side; R = min(124 * z, h * 0.17); X, Y = w / 2, R + 26 * z; self.core, self.r = (X, Y), R; self.mute = (X + R * 0.78, Y + R * 0.78)
-        for i in range(6): disc(g, X, Y, R * (0.95 - i * 0.13), 0x0C2C8FB0)
-        live = status if status.startswith("“") else ""
-        # The buttons, from the bottom.
-        gap, tall = 10 * z, 44 * z; half = (wide - gap) / 2; low = h - side - tall
-        rounded(g, side, low, wide, tall, 10 * z, 0xFF52808F); rounded(g, side + z, low + z, wide - 2 * z, tall - 2 * z, 9 * z, 0xFF0B1C26)
-        th = measure("Write to Jarvis", plain, wide)[1]; text("Add something while I work" if mood == "thinking" else "Write to Jarvis", plain, PALE, side + 12 * z, low + (tall - th) / 2, wide - 24 * z, th + 2); self.buttons.append(("write", side, low, side + wide, low + tall)); low -= tall + gap
-        for i, (key, word) in enumerate((("task", "Task mode"), ("chat", "Chat mode"))): button(key, word, side + i * (half + gap), low, half, tall, key == mode and mood != "ask")
-        if choices:
-            low -= tall + gap; each = (wide - gap * (len(choices) - 1)) / len(choices)
-            for i, word in enumerate(choices): button(word.lower(), word, side + i * (each + gap), low, each, tall, word == "Yes")
-        low -= 18 * z; top = Y + R + 26 * z
-        def put_text(s, f, c, x, wide, after):
-            """As much as there is room for. False when nothing more fits."""
-            nonlocal top
-            th = measure(s, f, wide)[1]
-            if top + th > low:
-                if low - top < 22 * z: return False
-                th = low - top
-            text(s, f, c, x, top, wide + 2, th + 2); top += th + after * z; return True
-        if task: put_text(task, big, 0xFFFFFFFF, side, wide, 14)
-        for s, m in steps:
-            if top + 24 * z > low: break
-            if m == "act": put_text(s, small, AMBER, side + 60 * z, wide - 60 * z, 9); continue
-            color = AMBER if m == "now" else 0xFFFF8A80 if m == "failed" else 0xFF7FD8F5 if m == "done" else 0xFF8AA5B1
-            text(WORD[m], label, color, side, top + z, 60 * z, 26 * z); put_text(s, bold if m == "now" else plain, 0xFFFFFFFF if m == "now" else PALE, side + 60 * z, wide - 60 * z, 4 if m == "now" else 9)
-        if steps: top += 8 * z
-        if title: put_text(title, big if not task else bold, 0xFFFFFFFF, side, wide, 6)
-        if words: put_text(words, plain, 0xFFDFF7FF, side, wide, 10)
-        if live: put_text(live, plain, AMBER, side, wide, 10)
-        if before and low - top > 96 * z:
-            top += 12 * z; line(g, side, top, w - side, top, z, 0xFF1C3440); top += 14 * z
-            for asked, said in reversed(before):  # the newest first
-                if low - top < 48 * z or not put_text(asked, label, 0xFF7FD8F5, side, wide, 1) or said and not put_text(said, small, PALE, side, wide, 12): break
-        gp.GdipFlush(g, 1); gp.GdipDeleteGraphics(g)
-        # The still picture is ready. A second one, with what moves on it, is what goes to the screen.
-        self.still = self.bitmap, self.image; bits = P(); self.bitmap = g32.CreateDIBSection(None, (C.c_uint32 * 11)(40, w, (-h) & 0xFFFFFFFF, 1 | 32 << 16), 0, C.byref(bits), None, 0)
+class Canvas:
+    """A picture in memory, with soft edges, that can go to the screen."""
+    def __init__(self, w, h):
+        self.w, self.h, bits = w, h, P(); self.bitmap = g32.CreateDIBSection(None, (C.c_uint32 * 11)(40, w, (-h) & 0xFFFFFFFF, 1 | 32 << 16), 0, C.byref(bits), None, 0); self.bits = bits.value
         self.image = P(); gp.GdipCreateBitmapFromScan0(w, h, w * 4, 0xE200B, bits, C.byref(self.image)); self.g = new(gp.GdipGetImageGraphicsContext, self.image); gp.GdipSetSmoothingMode(self.g, 4); gp.GdipSetTextRenderingHint(self.g, 4)
-        self.dc, self.dc0 = g32.CreateCompatibleDC(None), g32.CreateCompatibleDC(None); self.old = g32.SelectObject(self.dc, self.bitmap), g32.SelectObject(self.dc0, self.still[0])
-        self.fonts, self.shape, self.family, self.z, self.says = fonts, shape, family, z, {}
-        g32.BitBlt(self.dc, 0, 0, w, h, self.dc0, 0, 0, 0xCC0020); q = R * 1.03 + 14 * z; self.part = max(0, int(X - q)), max(0, int(Y - q)), min(w, int(X + q)), min(h, int(Y + q))
-        self.tick(mood, level, t, status, far(progress), is_muted)
-    def tick(self, mood, level, t, status="", part=None, is_muted=False, spin=None):
-        """One picture of the movement: only the core is drawn again."""
-        a, b, c, d = self.part; g32.BitBlt(self.dc, a, b, c - a, d - b, self.dc0, a, b, 0xCC0020); g32.GdiFlush(); (X, Y), z, g = self.core, self.z, self.g
-        core(g, X, Y, self.r, mood, level, t, part, spin)
-        state = "Waiting" if mood == "ask" else "Listening" if status.startswith("“") else status or {"hearing": "Listening", "thinking": "Working", "problem": "Problem"}.get(mood, "Ready")
-        for s, f, color, dy in (("Jarvis", self.fonts[5], 0xFFFFFFFF, -13), (state, self.fonts[2], AMBER, 14)):
-            if s not in self.says: got = RectF(); gp.GdipMeasureString(g, C.c_wchar_p(s), -1, f, C.byref(RectF(0, 0, self.w, 900 * z)), self.shape, C.byref(got), None, None); self.says[s] = math.ceil(got.w), math.ceil(got.h)
-            tw, th = self.says[s]; b = solid(color); gp.GdipDrawString(g, C.c_wchar_p(s), -1, f, C.byref(RectF(X - tw / 2, Y + dy * z - th / 2, tw + 3, th + 2)), self.shape, b); gp.GdipDeleteBrush(b)
-        speaker(g, *self.mute, 13 * z, is_muted); mic(g, 2 * self.core[0] - self.mute[0], self.mute[1], 13 * z); gp.GdipFlush(g, 1)
-    def put(self, hwnd, x, y, alpha, is_all):
-        """On the screen. is_all: everything is new, not only the core."""
-        info = Layer(C.sizeof(Layer), None, C.pointer(W.POINT(x, y)), C.pointer(W.SIZE(self.w, self.h)), self.dc, C.pointer(W.POINT(0, 0)), 0, C.pointer((C.c_ubyte * 4)(0, 0, alpha, 1)), 2, None if is_all else C.pointer(W.RECT(*self.part)))
+        self.dc = g32.CreateCompatibleDC(None); self.old = g32.SelectObject(self.dc, self.bitmap); g32.SetStretchBltMode(self.dc, 3)
+    def done(self): gp.GdipFlush(self.g, 1)
+    def clear(self, h): g32.GdiFlush(); C.memset(self.bits, 0, self.w * 4 * min(h, self.h))
+    def take(self, other, y, h, sy):
+        if h > 0: g32.BitBlt(self.dc, 0, int(y), self.w, int(h), other.dc, 0, int(sy), 0xCC0020)
+    def close(self):
+        gp.GdipDeleteGraphics(self.g); g32.SelectObject(self.dc, self.old); g32.DeleteDC(self.dc); gp.GdipDisposeImage(self.image); g32.DeleteObject(self.bitmap)
+
+class Spring:
+    """A movement that can be sent somewhere else in the middle of it, without a jump."""
+    def __init__(self, at): self.at, self.speed = float(at), 0.0
+    def go(self, to, dt, time_, damp):
+        if IS_STILL: self.at, self.speed = float(to), 0.0; return False
+        a = (2 * math.pi / time_) ** 2; b = 4 * math.pi * damp / time_
+        for _ in range(max(1, math.ceil(dt / 0.004))):
+            d = dt / max(1, math.ceil(dt / 0.004)); self.speed += (a * (to - self.at) - b * self.speed) * d; self.at += self.speed * d
+        if abs(to - self.at) < 0.4 and abs(self.speed) < 6: self.at, self.speed = float(to), 0.0; return False
+        return True
+
+BLACK, WHITE, GREY, DIM, EDGE, FIELD = 0xFF05080B, 0xFFFFFFFF, 0xFFBACAD5, 0xFF93A6B3, 0xFF2E3D48, 0xFF10181E  # the island and everything on it
+TONE = {"now": AMBER, "failed": 0xFFFF8A80, "done": 0xFF6FE0B4, "todo": DIM}
+WIDE, SIDE, FOOT, SLOT = 408, 12, 18, 38  # the open island, the room for the light round it, and its upper strip, under which the rest stands
+class Page:
+    """What stands on the open island: what is asked and done, what it says, and the buttons. Drawn once for what it says; only the round core moves. The island itself is drawn under it."""
+    def __init__(self, ink, high, mood, title, words, choices=(), mode="task", task="", steps=(), before=(), is_awake=True, pic=None):
+        self.pic, self.pic_at, self.is_drawn = pic, None, not pic; steps, before = ((), ()) if pic else (steps, before)
+        z = ink.z; self.ink, self.hits = ink, []; X0, W0 = 22 * z, (WIDE - 44) * z; R = 41 * z; top = 52 * z; side = X0 + 2 * R + 16 * z; room = X0 + W0 - side
+        # What stands beside the core, and what goes under it.
+        first = task or title; beside = [(first, 19, True, WHITE)] if first else []; under = [(s, 15, m == "now", WHITE if m == "now" else GREY, m) for s, m in steps]
+        if task and title: under.append((title, 15.5, True, WHITE, None))
+        if words:
+            if not task and ink.measure(words, 15, False, room)[1] < 66 * z: beside.append((words, 15, False, GREY))
+            else: under.append((words, 15, False, GREY, None))
+        tall = [min(ink.measure(s, f, b, room)[1], (56 if i == 0 else 66) * z) for i, (s, f, b, c) in enumerate(beside)]; head = max(2 * R, sum(tall) + 3 * z * (len(tall) - 1)); inset = 52 * z
+        rows = [(x, ink.measure(x[0], x[1], x[2], W0 - (inset if x[4] else 0))[1]) for x in under]; gap = lambda x: (3 if x[4] == "now" else 7) * z if x[4] else 8 * z
+        ask = mood == "ask"; foot = (44 + 12) * z + 22 * z + ((42 + 10) * z if choices or not ask else 0)
+        most = high - top - head - 16 * z - foot; old = []
+        need = sum(h + gap(x) for x, h in rows); drawn = show.tall(ink, pic, W0) + 6 * z if pic else 0; most -= drawn
+        for asked, said in reversed(before):  # what was said before, the newest first, when there is room
+            a, b = ink.measure(asked, 13.5, True, W0)[1], ink.measure(said, 13.5, False, W0)[1] if said else 0; a, b = min(a, 20 * z), min(b, 38 * z)
+            if ask or steps or len(old) == 2 or need + sum(x[2] + x[3] + 12 * z for x in old) + a + b + 30 * z > most * 0.8: break
+            old.append((asked, said, a, b))
+        body = min(most, need + (sum(x[2] + x[3] + 12 * z for x in old) + 14 * z if old else 0)); body = max(0, body)
+        self.h = int(top + head + (16 * z if body else 12 * z) + body + (drawn + 8 * z if pic else 0) + foot); self.w = int(WIDE * z); self.foot = int(foot)
+        c = self.still = Canvas(self.w, self.h); g = c.g
+        self.core, self.r = (X0 + R, top + head / 2), R
+        y = top + (head - sum(tall) - 3 * z * (len(tall) - 1)) / 2
+        for (s, f, b, c_), h in zip(beside, tall): ink.write(g, s, f, b, c_, side, y, room + 2, h + 2); y += h + 3 * z
+        y = top + head + 16 * z; end = y + body
+        for x, h in rows:
+            h = min(h, end - y)
+            if h < 18 * z: break
+            s, f, b, c_, m = x
+            if m and m != "act": ink.write(g, WORD[m], 13.5, True, TONE[m], X0, y + 1.5 * z, inset, 24 * z)
+            ink.write(g, s, 13.5 if m == "act" else f, b, TONE["now"] if m == "act" else c_, X0 + (inset if m else 0), y, W0 - (inset if m else 0) + 2, h + 2); y += h + gap(x)
+        self.pic_y = end + (8 * z if body else 0)
+        if old:
+            y += 4 * z; line(g, X0, y, X0 + W0, y, z, EDGE); y += 10 * z
+            for asked, said, a, b in old:
+                ink.write(g, asked, 13.5, True, ICE, X0, y, W0, a + 2); y += a
+                if said: ink.write(g, said, 13.5, False, GREY, X0, y, W0, b + 2); y += b
+                y += 12 * z
+        def button(key, word, x, y, w, h, back, color, edge=None, bold=True):
+            if edge: rounded(g, x, y, w, h, h / 2, edge); rounded(g, x + z, y + z, w - 2 * z, h - 2 * z, h / 2 - z, back)
+            else: rounded(g, x, y, w, h, h / 2, back)
+            ink.write(g, word, 15, bold, color, x + 6 * z, y, w - 12 * z, h, 1); self.hits.append((key, x, y, x + w, y + h))
+        y = self.h - 22 * z - 44 * z
+        rounded(g, X0, y, W0, 44 * z, 22 * z, EDGE); rounded(g, X0 + z, y + z, W0 - 2 * z, 42 * z, 21 * z, FIELD); ink.write(g, "Add something while I work" if mood == "thinking" else "Write to Jarvis", 15, False, DIM, X0 + 16 * z, y, W0 - 60 * z, 44 * z, 0); self.hits.append(("write", X0, y, X0 + W0, y + 44 * z))
+        px, py = X0 + W0 - 22 * z, y + 22 * z; line(g, px - 5 * z, py + 5 * z, px + 4 * z, py - 4 * z, 2.6 * z, ICE)
+        y -= 52 * z
+        if ask:
+            each = (W0 - 10 * z * (len(choices) - 1)) / max(1, len(choices))
+            for i, word in enumerate(choices): button(word.lower(), word, X0 + i * (each + 10 * z), y, each, 42 * z, ICE if word == "Yes" else 0xFF1A252D, 0xFF06202B if word == "Yes" else WHITE, None if word == "Yes" else EDGE)
+        else:
+            last = next((w for w in choices if w != "Write"), ""); wide = W0 - (100 * z if last else 0); rounded(g, X0, y, wide, 42 * z, 21 * z, FIELD)
+            for i, (key, word) in enumerate((("task", "Task mode"), ("chat", "Chat mode"))):
+                bx, bw = X0 + 3 * z + i * (wide - 6 * z) / 2, (wide - 6 * z) / 2
+                if key == mode: rounded(g, bx, y + 3 * z, bw, 36 * z, 18 * z, 0xFF2B3A45)
+                ink.write(g, word, 14.5, key == mode, WHITE if key == mode else GREY, bx, y + 3 * z, bw, 36 * z, 1); self.hits.append((key, bx, y, bx + bw, y + 42 * z))
+            if last: button(last.lower(), last, X0 + W0 - 90 * z, y, 90 * z, 42 * z, 0xFF1A252D, 0xFFFF8A94 if last == "Stop" else WHITE, EDGE)
+        glow(g, *self.core, R * 1.3, R * 1.3, 0x702F86C8); disc(g, *self.core, R, 0xFF061018); glow(g, self.core[0], self.core[1] - R * 0.25, R * 0.95, R * 0.72, 0x6A2F86C8); c.done()
+        self.now = Canvas(self.w, self.h); self.now.take(c, 0, self.h, 0)
+    def turn(self, mood, level, t, part, spin):
+        """The round core, one picture further."""
+        q = self.r * 1.02; y = int(self.core[1] - q); self.now.take(self.still, y, 2 * q + 2, y); g32.GdiFlush()
+        if not self.is_drawn:  # the drawing comes line by line, and then stands
+            self.pic_at = self.pic_at or t + 0.3; p = 1 if IS_STILL else (t - self.pic_at) / 1.7; top = int(self.pic_y); self.now.take(self.still, top, self.h - self.foot - top, top); g32.GdiFlush(); show.draw(TOOLS, self.ink, self.now.g, self.pic, 22 * self.ink.z, self.pic_y, (WIDE - 44) * self.ink.z, max(0, min(1, p))); self.is_drawn = p >= 1
+        core(self.now.g, *self.core, self.r * 0.94, mood, level, t, part, spin)
+        disc(self.now.g, *self.core, self.r * (0.17 + 0.1 * min(1, level)), 0xFFFFFFFF); self.now.done()
+    def put(self, to, x, y, h, alpha, wide=9999):
+        """On an island of this height, also while it grows: the buttons stay at its lower edge, and the words come out above them."""
+        slot, foot = int(SLOT * self.ink.z), self.foot; upper = int(min(self.h, h)) - foot - slot; w = max(1, min(self.w, int(wide) - 4)); sx = (self.w - w) // 2; x += sx; a = int(255 * alpha) << 16 | 1 << 24; g32.GdiFlush(); gone = max(0, slot - (int(h) - foot))
+        if upper > 0: AlphaBlend(to.dc, int(x), int(y) + slot, w, upper, self.now.dc, sx, slot, w, upper, a)
+        if foot - gone > 0: AlphaBlend(to.dc, int(x), int(y) + int(h) - foot + gone, w, foot - gone, self.now.dc, sx, self.h - foot + gone, w, foot - gone, a)
+    def close(self): self.still.close(); self.now.close()
+TOOLS = types.SimpleNamespace(BLACK=BLACK, WHITE=WHITE, GREY=GREY, DIM=DIM, line=line, disc=disc, arc=arc, rounded=rounded, glow=lambda *a: glow(*a), shade=lambda *a: shade(*a))  # what the drawings are made with
+def shade(g, x, y, w, h, upper, lower, shape=None):
+    b = P(); gp.GdipCreateLineBrushFromRect(C.byref(RectF(x, y - 1, w, h + 2)), C.c_uint32(upper), C.c_uint32(lower), 1, 0, C.byref(b)); pts = shape or [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+    gp.GdipFillPolygon(g, b, (Spot * len(pts))(*[Spot(*p) for p in pts]), len(pts), 0); gp.GdipDeleteBrush(b)
+def glow(g, x, y, rx, ry, color):
+    """Light that grows weaker from its middle."""
+    path, b = new(gp.GdipCreatePath, 0), P(); gp.GdipAddPathEllipse(path, F(x - rx), F(y - ry), F(2 * rx), F(2 * ry)); gp.GdipCreatePathGradientFromPath(path, C.byref(b)); gp.GdipSetPathGradientCenterColor(b, C.c_uint32(color))
+    gp.GdipSetPathGradientSurroundColorsWithCount(b, (C.c_uint32 * 1)(color & 0xFFFFFF), C.byref(C.c_int(1))); gp.GdipSetPathGradientSigmaBlend(b, F(1), F(1)); gp.GdipFillPath(g, b, path); gp.GdipDeleteBrush(b); gp.GdipDeletePath(path)
+def lamp(wide, high, z):
+    """Studio light, drawn once: a lamp along the upper edge, and a single solid cone under it with soft sides, that grows weaker downwards. Worked out point by point, with a little grain, so no bands show."""
+    c = Canvas(int(wide), int(high)); w, h = c.w, c.h; half = (w + 1) // 2; rows = []; grain = random.Random(7); noise = [grain.random() for _ in range(4099)]; k = 0
+    for y in range(h):
+        q = y / h; fall = (1 - q) ** 1.5; open_ = 0.17 + 0.2 * q; row = bytearray(w * 4); edge = 1.25 * z / (y + 1.25 * z)
+        for x in range(half):
+            d = (w / 2 - x) / w; s = d / open_; v = 62 * fall * math.exp(-s * s * s * s * 0.9) + 26 * fall * math.exp(-(d / 0.36) ** 2) + 175 * edge * edge * math.exp(-(d / 0.17) ** 4) + 50 * edge * math.exp(-(d / 0.24) ** 2)
+            k = (k + 1) % 4099; n = noise[k]; a = min(255, int(v + n)); b, m, e = int(v * 0.99 + n), int(v * 0.91 + n), int(v * 0.81 + n)
+            row[4 * x:4 * x + 4] = row[4 * (w - 1 - x):4 * (w - x)] = bytes((min(a, b), min(a, m), min(a, e), a))
+        rows.append(bytes(row))
+    g32.GdiFlush(); C.memmove(c.bits, b"".join(rows), w * h * 4); return c
+def waves(g, x, y, n, z, level, t, color):
+    """The voice, as a row of small bars round its middle."""
+    for i in range(n): h = (3 + 15 * min(1, level * 1.7) * abs(math.sin(i * 1.3 + t * 7) * math.sin(i * 0.7 - t * 4.3)) ** 0.6) * z; line(g, x + i * 4.6 * z, y - h / 2, x + i * 4.6 * z, y + h / 2, 2.4 * z, color)
+
+SPOTS = {"top": ("In the middle, at the top", 1, 0), "top left": ("Top left corner", 1, -1), "top right": ("Top right corner", 1, 1), "bottom left": ("Bottom left corner", 0, -1), "bottom": ("In the middle, at the bottom", 0, 0), "bottom right": ("Bottom right corner", 0, 1)}  # where it can sit: its words, at the top or not, and the side
+OPENS, SHUTS = 0.3, 0.13  # how fast the words come and go; the island itself moves on springs
+class Isle:
+    """Jarvis on the screen: a small black island at the top, always there, grown together with the edge it hangs on. It grows for what it has to say; when it is called, the island itself grows into a large one, in one smooth movement."""
+    def __init__(self, z, high):
+        self.z, self.high, self.ink = z, high, Ink(z); self.sheet = int((high - 20 * z) * 0.8); self.canvas = Canvas(int((WIDE + 2 * SIDE) * z), int(high * 0.95)); self.w, self.h, self.r = Spring(92 * z), Spring(30 * z), Spring(15 * z); self.light = lamp(WIDE * z, 420 * z, z)
+        self.kind, self.kind_at, self.page, self.was, self.was_at, self.key, self.p, self.opened_at, self.is_open, self.hits, self.box, self.is_moving, self.put_h = "", 0.0, None, None, 0.0, None, 0.0, 0.0, False, [], (0, 0, 0, 0), True, 0
+    def size(self, kind, d):
+        z, ink = self.z, self.ink; n = (26 if d["muted"] else 0) * z
+        if kind == "rest": return 92 * z + n, 30 * z, 15 * z
+        if kind == "awake": return 146 * z + n, 34 * z, 17 * z
+        if kind == "head": return WIDE * z, self.page.h if self.page else 36 * z, 26 * z
+        if kind == "bar": return 400 * z, 40 * z, 20 * z
+        w = 372 * z; room = w - (74 + 18) * z; self.lines = [min(ink.measure(s, f, b, room)[1], m * z) if s else 0 for s, f, b, m in ((d["title"], 15.5, True, 42), (d["words"], 14, False, 190))]
+        return w, max(72 * z, sum(self.lines) + 30 * z) + (46 * z if d["over"] else 0), 30 * z
+    def frame(self, kind, d, key=None, make=None, is_open=False, spot="top"):
+        """One moment. kind: how the island looks; key and make: what the sheet says, and how to draw it; is_open: whether it is slid out; spot: where it sits, or None while it is carried. Gives back how high the picture is."""
+        _, self.is_top, self.side = SPOTS[spot or "top"]; self.is_free = not spot; self.gap = 0 if spot and self.is_top else int(FOOT * self.z)
+        t = time.perf_counter(); dt = min(0.05, t - getattr(self, "at", t)); self.at = t; z = self.z
+        if kind != self.kind: self.kind, self.kind_at = kind, t if self.kind else 0.0
+        if is_open and (not self.page or key != self.key):
+            fresh = make(self)
+            if self.was: self.was.close(); self.was = None
+            if self.page and self.p > 0.98: self.was, self.was_at = self.page, t
+            elif self.page: self.page.close()
+            if self.page and fresh.pic and fresh.pic == self.page.pic: fresh.pic_at = self.page.pic_at  # the same drawing does not start again
+            self.page, self.key = fresh, key
+        if is_open and not self.is_open: self.opened_at = t
+        self.is_open = is_open
+        if self.page:
+            self.p = (min(1, self.p + dt / OPENS) if t - self.opened_at > 0.07 else 0) if is_open else max(0, self.p - dt / SHUTS)
+            if IS_STILL: self.p = float(is_open)
+            if not is_open and self.p == 0:
+                for x in (self.page, self.was): x.close() if x else None
+                self.page = self.was = self.key = None
+        want = self.size(kind, d); self.want_h = want[1]; slow, damp = (0.44, 0.88) if is_open else (0.36, 0.86) if self.page else (0.36, 0.76); is_moving = self.p not in (0, 1)
+        for s, to, damp_ in ((self.w, want[0], damp), (self.h, want[1], damp), (self.r, want[2], 1)): is_moving |= s.go(to, dt, slow, damp_)
+        c = self.canvas; page = self.page; top = self.gap; tall = self.h.at; slot = top + SLOT * z
+        if page:
+            page.turn(d["mood"], d["level"], t, d["part"], d["spin"]); is_moving |= not page.is_drawn
+        self.tall_now = tall; high = min(c.h, int(top + tall + (FOOT * z + 2 if self.is_top or self.is_free else 0))); c.clear(max(high, self.put_h)); self.put_h = high; self.shape(c.g, d, t, tall, is_open)
+        if page:
+            x = self.left() + (self.w.at - page.w) / 2; seen = self.p * self.p * (3 - 2 * self.p); c.done()
+            if self.was:  # the old words go while the new ones come
+                a = 1 - (t - self.was_at) / 0.2
+                if a <= 0: self.was.close(); self.was = None
+                else: is_moving = True; self.was.put(c, x, top, tall, a, self.w.at); seen = 1 - a
+            page.put(c, x, top, tall, seen, self.w.at)
+            g32.GdiFlush(); is_moving |= is_open and t - self.opened_at < 1.4
+        self.hits = [(k_, a + x, b + top, c_ + x, d_ + top) for k_, a, b, c_, d_ in page.hits] + [("page", x, slot, x + page.w, top + page.h)] if page and is_open and self.p > 0.9 else []
+        self.words_on(c.g, kind, d, t); c.done(); self.is_moving = is_moving or t - self.kind_at < 0.32
+        return high
+    def left(self): return (self.canvas.w - self.w.at) * (self.side + 1) / 2
+    def shape(self, g, d, t, tall, is_open):
+        """The island: black, lit from above, with light round it, and a studio lamp in it while it is large."""
+        z = self.z; w = self.w.at; r = min(self.r.at, tall / 2, w / 2); x, y = self.left(), self.gap; low = y + tall; mid = x + w / 2; side = self.side
+        on_top, on_low = self.is_top and not self.is_free, not self.is_top and not self.is_free; on_left, on_right = side < 0 and not self.is_free, side > 0 and not self.is_free
+        # The light and the shadow go on past the walls it hangs on, where they are cut off.
+        gx, gw = x - 60 * z * on_left, w + 60 * z * (on_left + on_right); gy, gh = y - 60 * z * on_top, tall + 60 * z * (on_top + on_low)
+        inner = F(x + r * .4), F(y + r * .4), F(max(0, w - r * .8)), F(max(0, tall - r * .8)); gp.GdipSetClipRect(g, *inner, 4)  # what lies under the island need not be painted
+        if d["mood"] in ("hearing", "thinking", "ask") or self.page:  # blue while it listens, amber while it works or waits
+            tint = 0xFFB347 if d["mood"] in ("thinking", "ask") else 0x5CC8FF; power = (0.36 + 0.1 * math.sin(t * 2.4) + 0.5 * min(1, d["level"] * 1.6))
+            for i in range(7): rounded(g, gx - i * 1.5 * z, gy - i * 1.5 * z, gw + 3 * i * z, gh + 3.2 * i * z, r + i * 1.5 * z, int(30 * power) << 24 | tint)
+        for i in range(5): rounded(g, gx - i * 1.2 * z, gy + (1.5 - i * .9) * z, gw + 2.4 * i * z, gh + 2.2 * i * z, r + i * z, 0x18030810)
+        gp.GdipResetClip(g)
+        arc_ = [i * math.pi / 16 for i in range(9)]; ear = min(8 * z, tall / 3)
+        def half(o, is_right):
+            """One side, from the top to the bottom. A corner on a wall is square; on the edge it hangs on, it runs out into the edge."""
+            s = 1 if is_right else -1; wall = on_right if is_right else on_left; out = x + w if is_right else x; e = out - (0 if wall else s * o); rr = r - o
+            if on_top: pts = [(e, y)] if wall else [(e + s * ear * (1 - math.sin(a)), y + ear * (1 - math.cos(a))) for a in arc_]
+            else: pts = [(e, y + o)] if wall else [(out - s * (r - rr * math.sin(a)), y + r - rr * math.cos(a)) for a in arc_]
+            if on_low: pts += [(e, low)] if wall else [(e + s * ear * (1 - math.cos(a)), low - ear * (1 - math.sin(a))) for a in arc_]
+            else: pts += [(e, low - o)] if wall else [(out - s * (r - rr * math.cos(a)), low - r + rr * math.sin(a)) for a in arc_]
+            return pts
+        def outline(o): return half(o, True) + half(o, False)[::-1]
+        def fill(o, color): pts = outline(o); b = solid(color); gp.GdipFillPolygon(g, b, (Spot * len(pts))(*[Spot(*p) for p in pts]), len(pts), 0); gp.GdipDeleteBrush(b)
+        fill(0, 0xFF33414B); fill(0.9 * z, BLACK)
+        gp.GdipSetClipRect(g, F(x), F(y + 1.4 * z), F(w), F(tall), 0); glow(g, mid, y, w / 2 - r * .6, 15 * z, 0x58DCEEFF); gp.GdipResetClip(g)
+        if not self.page: return
+        gp.GdipFlush(g, 1); g32.GdiFlush(); flash = 0 if IS_STILL or not is_open else 0.28 * max(0, 1 - (t - self.opened_at) / 1.2) ** 2  # it comes on with a little too much, as a real lamp does
+        n = int(min(tall - r * .3, self.page.h)); wide = int(min(w - 2 * z, self.light.w)); AlphaBlend(self.canvas.dc, int(mid - wide / 2), int(y + z * (not on_top)), wide, n, self.light.dc, (self.light.w - wide) // 2, 0, wide, int(self.light.h * n / self.page.h), int(255 * min(1, 0.62 + flash + 0.1 * min(1, d["level"])) * self.p) << 16 | 1 << 24); g32.GdiFlush()
+    def words_on(self, g, kind, d, t):
+        """What the island says by itself, without the part that slides out."""
+        z, ink = self.z, self.ink; w, h = self.w.at, self.h.at; x, y = self.left(), self.gap; h = 36 * z if kind == "head" else min(h, self.want_h + 8 * z); hits = []
+        self.box = x, y, x + w, y + h
+        f = 1 if IS_STILL else max(0, min(1, (t - self.kind_at - 0.07) / 0.2)); a = lambda color: int((color >> 24) * f) << 24 | color & 0xFFFFFF; mid = y + h / 2; is_active = d["mood"] in ("hearing", "thinking", "ask")
+        if f <= 0: return self.hits.append(("isle", *self.box))
+        def small(key, cx, cy, size):
+            (mic if key == "mic" else lambda g, x, y, r: speaker(g, x, y, r, d["muted"]))(g, cx, cy, size * z); hits.append((key, cx - (size + 5) * z, cy - (size + 5) * z, cx + (size + 5) * z, cy + (size + 5) * z))
+        if kind in ("rest", "awake"):
+            orb(g, x + h / 2, mid, h / 2 - 5 * z, d["mood"], d["level"], t if is_active else 0)
+            if EAR["is"] == "off": small("mic", x + w - h / 2, mid, 10)
+            else: mic(g, x + w - h / 2, mid, 9.5 * z)
+            if d["muted"]: speaker(g, x + w - h / 2 - 26 * z, mid, 9.5 * z, True)
+            if kind == "awake": waves(g, x + h + 6 * z, mid, 12, z, d["level"], t, a(ICE))
+        elif kind == "head":
+            small("mic", x + 27 * z, mid + 3 * z, 12); small("voice", x + w - 27 * z, mid + 3 * z, 12); ink.write(g, d["live"] or d["status"], 14, True, a(0xFFFFFFFF if d["live"] else AMBER if d["mood"] in ("ask", "thinking") else ICE), x + 48 * z, y + 2 * z, w - 96 * z, h, 1)
+        elif kind == "bar":
+            orb(g, x + h / 2, mid, h / 2 - 5 * z, d["mood"], d["level"], t); left, right = x + h + 4 * z, x + w - 8 * z
+            if d["work"]:
+                stop, write = right - 15 * z, right - 48 * z; right = write - 18 * z
+                for c, back in ((write, 0xFF1F2B34), (stop, 0xFFC92F3C)): disc(g, c, mid, 14 * z, a(back))
+                rounded(g, stop - 4.5 * z, mid - 4.5 * z, 9 * z, 9 * z, 2 * z, a(0xFFFFFFFF)); line(g, write - 4.5 * z, mid + 4.5 * z, write + 4 * z, mid - 4 * z, 2.8 * z, a(0xFFFFFFFF))
+                for key, c in (("write", write), ("stop", stop)): hits.append((key, c - 16 * z, y, c + 16 * z, y + h))
+                ink.write(g, d["status"], 13, False, a(AMBER), right - 48 * z, y, 48 * z, h - z, 2); right -= 52 * z
+                if d["part"] is not None: line(g, left + 2 * z, y + h - 5.5 * z, left + 2 * z + (right - left) * d["part"], y + h - 5.5 * z, 2 * z, a(AMBER))
+            else: waves(g, right - 46 * z, mid, 9, z, d["level"], t, a(ICE)); right -= 56 * z
+            ink.write(g, d["live"] or d["now"], 14, False, a(0xFFFFFFFF), left, y - (z if d["work"] and d["part"] is not None else 0), right - left, h - 2 * z, 0)
+        else:
+            low = 46 * z if d["over"] else 0; cy = y + (h - low) / 2; orb(g, x + 38 * z, cy, 22 * z, d["mood"], d["level"], t if is_active else 0); ty = cy - sum(self.lines) / 2
+            for s, size, bold, color, high in ((d["title"], 15.5, True, 0xFFFFFFFF, self.lines[0]), (d["words"], 14, False, 0xFFC9D8E0, self.lines[1])):
+                if s: ink.write(g, s, size, bold, a(color), x + 74 * z, ty, w - 92 * z + 2, high + 2); ty += high
+            if d["over"] and h > low + 50 * z:  # room enough for the row of buttons
+                by = y + h - 42 * z; rounded(g, x + 74 * z, by, 132 * z, 32 * z, 16 * z, a(0xFF22303A)); ink.write(g, "Write to Jarvis", 13.5, True, a(0xFFFFFFFF), x + 74 * z, by, 132 * z, 31 * z, 1); hits.append(("write", x + 74 * z, by, x + 206 * z, by + 32 * z))
+                small("voice", x + w - 72 * z, by + 16 * z, 13); small("mic", x + w - 34 * z, by + 16 * z, 13)
+        self.hits = hits + [("isle", *self.box)] + self.hits
+    def put(self, hwnd, x, y, high):
+        info = Layer(C.sizeof(Layer), None, C.pointer(W.POINT(int(x), int(y))), C.pointer(W.SIZE(self.canvas.w, high)), self.canvas.dc, C.pointer(W.POINT(0, 0)), 0, C.pointer((C.c_ubyte * 4)(0, 0, 255, 1)), 2, None)
         u.UpdateLayeredWindowIndirect(W.HWND(hwnd), C.byref(info))
     def close(self):
-        gp.GdipDeleteGraphics(self.g); g32.SelectObject(self.dc, self.old[0]); g32.SelectObject(self.dc0, self.old[1]); g32.DeleteDC(self.dc); g32.DeleteDC(self.dc0)
-        for bitmap, image in (self.still, (self.bitmap, self.image)): gp.GdipDisposeImage(image); g32.DeleteObject(bitmap)
-        for f in self.fonts: gp.GdipDeleteFont(f)
-        gp.GdipDeleteStringFormat(self.shape); gp.GdipDeleteFontFamily(self.family)
+        for x in (self.page, self.was, self.canvas, self.light): x.close() if x else None
 
 class Layer(C.Structure): _fields_ = [("size", W.DWORD), ("screen", W.HDC), ("at", C.POINTER(W.POINT)), ("wide", C.POINTER(W.SIZE)), ("dc", W.HDC), ("begin", C.POINTER(W.POINT)), ("key", W.DWORD), ("blend", C.POINTER(C.c_ubyte * 4)), ("flags", W.DWORD), ("dirty", C.POINTER(W.RECT))]
-class Bar(C.Structure): _fields_ = [("size", W.DWORD), ("hwnd", W.HWND), ("message", W.UINT), ("edge", W.UINT), ("rect", W.RECT), ("more", LP)]
-def bar(what, hwnd, edge=2, rect=(0, 0, 0, 0)):
-    """Asks Windows to keep a strip at the side of the screen free, as it does for the taskbar, so that the panel hides nothing."""
-    b = Bar(C.sizeof(Bar), hwnd, 0x8003, edge, W.RECT(*rect), 0); C.windll.shell32.SHAppBarMessage(what, C.byref(b)); return b.rect.left, b.rect.top, b.rect.right, b.rect.bottom
-
 class Sheet:
     """A see-through window that clicks go through. Jarvis's own pictures of the screen leave it out."""
     def __init__(self, name):
@@ -535,6 +616,14 @@ def chime():
 
 NAMED = r"^\s*(?:(?:hey|ok|okay|please|now|jarvis|nova|you can|you)[\s,.]+)*"
 NO = re.compile(NAMED + r"(?:no|nope|nah|don.?t|do not|cancel|stop|never ?mind|nahi)(?:[\s,.]+(?:no|please|thanks|thank you|jarvis|nova|do it|send it|do that|send|it|that|don.?t))*[\s.!]*$", re.I)
+SETTINGS = re.compile(r"^\s*(?:(?:hey|ok|okay|please|now|can you|could you)[\s,.]+)*(?:(?:jarvis|nova)[\s,.]+)?(?:please\s+)?(?:open|show(?: me)?|go to)\s+(?:your|jarvis.?s?|the jarvis)\s+(?:settings?|set ?up)(?:\s+page)?[\s.!]*$", re.I)
+SIT = re.compile(r"^\s*(?:(?:hey|ok|okay|please|now|can you|could you)[\s,.]+)*(?:(?:jarvis|nova)[\s,.]+)?(?:please\s+)?(?:(?:(?:move|put|take)\s+yourself|sit|hang|stay)\b(?:\s+(?:in|at|on|to))?|(?:go|move|come)\s+(?:to|in)(?=.*\b(?:corner|edge)\b))\s*(?:the\s+)?(?=.*\b(?:top|bottom|upper|lower|left|right)\b)(?P<where>[\w\s]{3,40}?)[\s.!]*$", re.I)  # where the island sits
+def seat(words, now="top"):
+    """The place they name, or nothing."""
+    m = SIT.match(words)
+    if not m: return
+    w = set(m["where"].lower().split()); up = "bottom" if w & {"bottom", "lower"} else "top" if w & {"top", "upper"} else now.split()[0]; side = " left" if "left" in w else " right" if "right" in w else ""
+    return up + side if not w - {"the", "top", "bottom", "upper", "lower", "left", "right", "middle", "center", "centre", "corner", "edge", "side", "of", "my", "screen", "in", "at", "hand"} else None
 MIC = re.compile(r"^\s*(?:(?:hey|ok|okay|please|now|can you|could you)[\s,.]+)*(?:(?:jarvis|nova)[\s,.]+)?(?:please\s+)?(?:(?:turn|switch|put)\s+(on|off)\s+(?:your|the|jarvis.?s?)?\s*(?:own\s+)?(?:microphone|mic|mike)|(?:turn|switch|put)\s+(?:your|the|jarvis.?s?)?\s*(?:own\s+)?(?:microphone|mic|mike)\s+(on|off)|(?:your\s+|the\s+)?(?:microphone|mic)\s+(on|off))(?:[\s,.]+(?:now|please|jarvis|nova))*[\s.!]*$", re.I)
 REST = re.compile(NAMED + r"(?:(?:takes?|have|get)\s+(?:a\s+|some\s+|the\s+|your\s+)?(?:rest|arrest|nap)|(?:(?:go|back|switch|change|turn|move|put yourself)\s+(?:back\s+)?(?:in)?to\s+|go\s+)?(?:the\s+|a\s+)?(?:sleep|rest|resting|sleeping)(?:\s+(?:mode|mood|more|mod))?|stop listening)(?:[\s,.]+(?:now|please|jarvis|nova|for now|thanks|thank you))*[\s.!]*$", re.I)
 # The same at the end of other talk, or as it is sometimes misheard: "your mistake rest".
@@ -598,13 +687,13 @@ class Nova:
         self.wake, self.is_called, self.is_from_chat = None, False, False
         self.turn, self.gate, self.is_awake, self.is_placing, self.waiting, self.reply, self.part, self.part_at, self.brain_lock = 0, threading.RLock(), False, False, [], "", "", 0.0, threading.Lock()
         self.live, self.on_window, self.typing = None, None, ""
-        self.view, self.kept, self.closing, self.is_whole, self.frame_at, self.rate, self.spin, self.shown, self.part_shown, self.beat, self.fast, self.calm_at = None, None, 0.0, False, 0.0, 1.0, 0.0, 0.0, None, 0.0, False, 0.0  # the panel as it was drawn, and its movement
+        self.isle, self.frame_at, self.rate, self.spin, self.shown, self.part_shown, self.beat, self.fast, self.calm_at = None, 0.0, 1.0, 0.0, 0.0, None, 0.0, False, 0.0  # what is on the screen, and its movement
         self.next_voice, self.voice_lock = None, threading.Lock()
         self.done_now = ""  # done at once without the brain, which is told of it next time
-        self.slot, self.is_docked, self.opened, self.before = None, False, 0.0, []  # the side panel: its place, whether room is kept for it, since when, and what was said
+        self.pic, self.open_until, self.is_pinned, self.told, self.kept, self.before = None, 0.0, False, "", None, []  # the sheet of paper: until when it is down by itself, whether the person opened it, the last answer it came down for, and what was said
         self.spoken, self.used, self.put_at, self.typing_at = "", {}, 0.0, 0.0  # what the person ordered last, and what was already done on that order
         self.is_writing = False
-        self.box, self.is_high, self.pill_y, self.pill_at = Box(self.written), False, None, None  # the box to write in, and where the slim bar is
+        self.box, self.away, self.over_at, self.held, self.fly, self.was_mid = Box(self.written), "", 0.0, None, (Spring(0), Spring(0)), None  # the box to write in; where the island went to let the hands pass; since when the pointer is on it; where it is carried; its flight to its place
         self.names = Words(); threading.Thread(target=self.names.ready, daemon=True).start()
         self.hint_at = self.clicked_at = 0.0; self.is_lit = False  # "take rest", perhaps; the last click on it; whether the laptop is kept awake
         if self.choices.pop("trust", True) is False and "ask" not in self.choices: self.choices["ask"] = "all"  # the older switch for the same thing
@@ -667,10 +756,10 @@ class Nova:
         except subprocess.TimeoutExpired: p.kill()
     def write_to_me(self):
         """Opens the box to write in, on the window's own thread."""
-        x, y = self.choices["at"]; z = u.GetDpiForWindow(self.hwnd) / 96; area = self.area(x, y); field = next((b for b in self.buttons if b[0] == "write"), None)
-        if self.slot and field: a, b, c, d = field[1:]; self.box.show(self.top[0] + a, self.top[1] + d, c - a, z, area)
-        elif self.pill_at: l, t, r, b = self.pill_at; self.box.show(l, b + 6 * z if self.is_high else t - 6 * z, r - l, z, area, not self.is_high)
-        else: self.box.show(x - 170 * z, y - 44 * z, 340 * z, z, area)
+        z = u.GetDpiForWindow(self.hwnd) / 96; area = self.area(*self.choices["at"]); (x, y), w = self.top, self.isle.canvas.w
+        field = next((b for b in self.buttons if b[0] == "write"), None) if self.isle.hits and self.isle.hits[-1][0] == "page" else None
+        if field: self.box.show(x + field[1], y + field[4], field[3] - field[1], z, area)
+        else: b = self.isle.box; self.box.show(x + (b[0] + b[2] - 372 * z) / 2, y + (b[3] + 8 * z if self.isle.is_top else b[1] - 8 * z), 372 * z, z, area, not self.isle.is_top)
     def written(self, words): threading.Thread(target=self.typed_in, args=(words[:2000],), daemon=True).start()
     def typed_in(self, words):
         """Written in the box, at any time: an answer, a stop, something more for the task in hand, or a new task."""
@@ -732,7 +821,7 @@ class Nova:
     def wake_up(self, why="a click"):
         if self.is_awake or not self.has_mic: return
         log("awake: " + why)
-        self.named_at = 0.0
+        self.named_at, self.told, self.is_pinned, self.open_until = 0.0, "", False, time.time() + 11
         with self.gate: self.turn += 1; self.is_awake, self.reply, self.waiting = True, "", []
         if self.wake: self.wake.awake(True)
         if not self.choices.get("mute"): chime()
@@ -791,7 +880,7 @@ class Nova:
     def rest(self, is_far=False, is_quiet=False, why="the button here"):
         if self.is_awake: log("resting: " + why)
         with self.gate:
-            self.is_awake, self.waiting, self.reply, self.part, self.before = False, [], "", "", []
+            self.is_awake, self.waiting, self.reply, self.part, self.before, self.is_pinned = False, [], "", "", [], False
             if self.wake: self.wake.awake(False)
             self.order({"rest": True})
         if self.asking: self.answer("no")
@@ -816,8 +905,28 @@ class Nova:
         while True:
             time.sleep(90)
             while self.is_working: time.sleep(20)
+            if not allow.check(): self.ask_who(); time.sleep(300); continue
             p = subprocess.Popen([sys.executable.replace("pythonw", "python"), os.path.join(HERE, "second.py"), "build"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=HIDDEN | 0x4000); p.wait()
             time.sleep(600)
+    def ask_who(self):
+        """Another Claude account: nothing known is used until the person says who they are."""
+        if not self.setup.p or self.setup.p.poll() is not None: self.setup.open(); self.show("done", "Is this still you?", "Claude is signed in with another account. Please look at the window I opened.", 12); self.renew_all()
+    def first_look(self):
+        """A new person gets the setup page, and nothing of theirs is read before."""
+        try: is_known = allow.check()
+        except OSError: return
+        if not is_known: self.ask_who()
+        elif not allow.is_done(): self.setup.open()
+    def renew_all(self):
+        """What it may know has changed: a fresh brain."""
+        old = self.brain
+        def go():
+            while self.is_working: time.sleep(1)
+            if old is self.brain: self.renew(old); old.stop() if old else None
+        threading.Thread(target=go, daemon=True).start()
+    def start_again(self): log("starts again for another person"); x = threading.Timer(0.8, lambda: (self.hush(), os._exit(3))); x.daemon = True; x.start()
+    def use_voice(self, voice): self.choices["voice"] = voice; save(CHOICES, self.choices); self.tell({"voice": voice}); self.speak("Hi, it’s Jarvis. This is how I sound.")
+    log = staticmethod(log)
     def renew(self, old=None):
         """A brain that starts takes ten seconds, so a fresh one always waits. It uses nothing of the person's plan until it is asked."""
         with self.brain_lock:
@@ -881,7 +990,7 @@ class Nova:
         with self.study:
             last, self.typed = self.typed, None
             if last:
-                try: learn(*last)
+                try: learn(*last) if allow.may_read_chats() else None
                 except OSError: pass
     def place(self, text, other="", more=()):
         self.is_placing = True
@@ -963,6 +1072,9 @@ class Nova:
             said = self.news.say_jobs() if JOBS.match(words) else self.news.say_news()
             if not self.is_far: self.speak(said)
             return said
+        if SETTINGS.match(words): self.setup.open(); return "Here are my settings."
+        where = seat(words, self.spot)
+        if where: self.sit(where); return f"I sit {SPOTS[where][0][:1].lower() + SPOTS[where][0][1:] if where in ('top', 'bottom') else 'in the ' + where + ' corner'} now."
         said = reminders.at_once(words)
         if not said and CLOCK.match(words): said = time.strftime("It is %I:%M %p.").replace("is 0", "is ") if re.search(r"\btime\b", words, re.I) else time.strftime("Today is %A, %d %B.").replace(", 0", ", ")
         if said:
@@ -1038,7 +1150,7 @@ class Nova:
     def do_it(self, words, other=""):
         if self.is_working: return self.more(words)
         if memory.AGAIN.match(words): words, other = memory.last_task() or words, ""
-        self.extra, self.is_high = [], False
+        self.extra, self.away, self.is_pinned = [], "", False
         before = self.task, self.steps, self.reply, self.plan, self.plan_now
         self.is_working, self.step, self.replied, self.on_window, self.typing = True, "Thinking", 0.0, None, ""
         self.before = (self.before + [(words[:300], "")])[-20:]; self.spoken, self.used = words, {}
@@ -1055,6 +1167,7 @@ class Nova:
         if front: u.GetWindowTextW(W.HWND(front), name, 200)
         just, self.done_now = self.done_now.strip(), ""
         mind = self.think(); mind.is_waiting = lambda: bool(self.asking); said = mind.ask(words, name.value, other, **({"before": just} if just else {}), **({"is_far": True} if self.is_far else {}), level=self.level_of_asking)
+        pic = getattr(mind, "pic", None); self.pic = (said or "Done.", pic) if pic else None
         if mind is not self.brain: return  # stopped, and perhaps already busy with something new
         self.is_working, self.asking = False, None
         if time.time() - self.began >= alerts.LONG and said and said.strip(" .").upper() != "IGNORE": threading.Thread(target=self.tell_phone, args=(self.task, said, self.is_far), daemon=True).start()
@@ -1075,7 +1188,7 @@ class Nova:
             return None if is_quiet else self.speak(self.reply)
         if said:
             if said.rstrip().endswith("?"): self.replied = time.time()
-            self.show("said", "", said, max(9, len(said) * 0.09)); None if is_quiet else self.speak(said)
+            self.show("said", "", said, max(25 if self.pic else 9, len(said) * 0.09)); None if is_quiet else self.speak(said)
         elif self.mood != "hearing": self.show("resting")
     def keep_task(self, words, said, is_done=True):
         try: memory.log(words, said, time.time() - self.began, is_done)
@@ -1110,12 +1223,16 @@ class Nova:
         if "on" in m: self.on_window = m["on"]; return
         if "typing" in m: self.typing, self.typing_at = m["typing"][:140], time.time(); return
         if "clear" in m:
-            r = self.pill_at; x, y = m["clear"]
+            x, y = m["clear"]
             s = u.FindWindowW(None, "Jarvis sign")  # the red sign steps aside too: it must not be in the way, or be pressed by my own hand
             if s:
                 b = W.RECT(); u.GetWindowRect(s, C.byref(b))
                 if b.left - 20 < x < b.right + 20 and b.top - 20 < y < b.bottom + 20: u.SetWindowPos(s, None, b.left, u.GetSystemMetrics(1) - (b.bottom - b.top) - 60 if b.top < 200 else 0, 0, 0, 0x15)
-            if r and r[0] - 30 < x < r[2] + 30 and r[1] - 30 < y < r[3] + 30: self.is_high = not self.is_high; u.PostMessageW(self.hwnd, 0x8001, 0, 0)
+            a, b = self.top; near = lambda q: a + q[0] - 30 < x < a + q[2] + 30 and b + q[1] - 30 < y < b + q[3] + 30
+            if self.is_pinned or any(h[0] == "page" and near(h[1:]) for h in self.buttons): self.is_pinned, self.open_until = False, 0.0  # the sheet folds up
+            if near(self.isle.box):  # the island goes to the other corner
+                l, _, r, _ = self.area(*self.choices["at"]); where = self.spot.split()[0]; self.away = where + (" left" if x - l > r - x else " right")
+            u.PostMessageW(self.hwnd, 0x8001, 0, 0)
             return
         if "at" in m: self.glow, self.glow_at = m["at"], time.time(); return u.PostMessageW(self.hwnd, 0x8002, 0, 0)
         if "plan" in m:
@@ -1217,91 +1334,73 @@ class Nova:
     # -- the window
     def paint(self):
         if self.until and time.time() > self.until: self.mood, self.title, self.words, self.until = "resting", "", "", 0.0; self.home() if self.is_awake and not (self.asking or self.is_working) else None
-        z = u.GetDpiForWindow(self.hwnd) / 96
-        x, y = self.choices["at"]
-        area = self.area(x, y)
-        pad = int(37 * z)
-        x, y = min(max(x, area[0] + pad), area[2] - pad), min(max(y, area[1] + pad), area[3] - pad)
-        is_panel = self.is_awake; EAR["is"] = "off" if not self.has_mic else "open" if self.state == "hearing" else "wait"
-        words = "…" + self.words[-130:].split(" ", 1)[-1] if len(self.words) > 130 and self.mood in ("hearing", "thinking") and not is_panel else self.words[:900 if is_panel else 420]
-        title = self.title
-        if self.is_over and self.mood == "resting" and not words and not self.grab:
-            title, words = ("My microphone is off", "Click me to write to me. Click the red microphone to turn it on.") if not self.has_mic else ("Say “Jarvis”" if self.wake else f"Hold {self.label} and talk", (f"Or hold {self.label}. " if self.wake else "") + ("I do what you say on your computer." if self.mode == "task" else "I type what you say into your Claude chat."))
+        z = u.GetDpiForWindow(self.hwnd) / 96; now = time.time(); area = self.area(*self.choices["at"]); high = area[3] - area[1]
+        if not self.isle or (self.isle.z, self.isle.high) != (z, high): self.isle.close() if self.isle else None; self.isle = Isle(z, high)
+        EAR["is"] = "off" if not self.has_mic else "open" if self.state == "hearing" else "wait"; part_said = self.part.strip()
+        is_work = self.is_working and self.mood == "thinking"; is_hold = self.mood == "hearing" and not self.is_awake
+        if self.is_awake and self.reply and self.reply != self.told and not (part_said or is_work): self.told, self.open_until = self.reply, now + max(25 if self.pic and self.pic[0] == self.reply else 8, len(self.reply) / 14 + 4)
+        is_down = bool(self.isle.is_open)
+        is_open = bool(self.asking) or self.mood == "ask" or self.is_pinned or self.mood == "said" or is_down and self.box.is_open or self.is_awake and not is_work and (now < self.open_until or is_down and (self.is_over or self.is_speaking))
+        is_task = self.is_working and self.mood != "hearing" or self.mood in ("ask", "said") or self.is_awake and self.mood == "hearing" and bool(self.reply) and not part_said
+        status = "Waiting for you" if self.mood == "ask" else "Speaking" if self.is_speaking else "%d:%02d" % divmod(int(now - self.began), 60) if is_work and self.began else "Working" if self.mood == "thinking" else {"problem": "Problem", "done": "Ready", "said": "Done"}.get(self.mood) or ("Listening" if self.state == "hearing" else "One moment" if self.is_awake else "Resting")
+        if is_work and is_open: status = "Working  " + status
+        if is_work and self.waiting: status = f"{len(self.waiting)} waiting"
+        live = "“" + ("…" + part_said[-46:].split(" ", 1)[-1] if len(part_said) > 46 else part_said) + "”" if part_said and (self.is_awake or is_hold) else ""
+        title, words = self.title, self.words[:900]; progress = far((self.plan_now - 1, len(self.plan))) if self.plan and is_task else None
+        kind = "head" if is_open else "bar" if is_work or live or is_hold or self.mood == "thinking" else "awake" if self.is_awake and self.mood == "hearing" else "card" if title or words or self.is_over else "rest"
+        if kind == "card" and not (title or words):
+            title, words = ("My microphone is off", "Click the red microphone to turn it on.") if not self.has_mic else ("Say “Jarvis”" if self.wake else f"Hold {self.label} and talk", "I do what you say on your computer." if self.mode == "task" else "I type what you say into your Claude chat.")
             jobs = [x for x in self.news.jobs() if x["m"] in ("work", "asks")] if getattr(self, "news", None) else []
             if jobs: title = f"Waiting for you: {jobs[0]['t']}" if jobs[0]["m"] == "asks" else f"Claude is working on {len(jobs)} things" if len(jobs) > 1 else "Claude is working"; words = "\n".join(f"{x['t'][:60]}: {x['s'][:70]}" if x["s"] else x["t"] for x in jobs[:3])
-        is_task = self.is_working and self.mood != "hearing" or self.mood in ("ask", "said") or self.is_awake and self.mood == "hearing" and bool(self.reply) and not self.part
-        buttons = ("Yes", "No") if self.mood == "ask" else ("Stop",) if self.is_working and self.mood != "hearing" else ("Rest",) if self.is_awake else ("Write",) if self.mood == "said" or words and self.is_over and self.mood == "resting" else ()
-        status = "" if not self.is_awake else "Speaking" if self.is_speaking else "" if self.state != "hearing" else "Listening" if not self.part or self.mood == "hearing" else "“" + ("…" + self.part[-20:].split(" ", 1)[-1] if len(self.part) > 20 else self.part) + "”"
-        if self.is_awake and self.is_working and self.waiting and not status.startswith("“"): status = f"{len(self.waiting)} waiting"
-        elif self.is_working and self.mood == "thinking" and self.began and not status.startswith("“"): status = "%d:%02d" % divmod(int(time.time() - self.began), 60)
-        if is_panel:
-            if not self.slot or self.closing: self.slot, self.opened, self.closing = self.slot or self.place_panel(area, z), time.time(), 0.0
-            left, top, right, bottom = self.slot; is_left = self.choices.get("side") == "left"
-            now = is_task or self.is_working or bool(self.reply)
-            before = self.before[:-1] if now else self.before; is_muted = self.choices.get("mute", False); progress = (self.plan_now - 1, len(self.plan)) if is_task and self.plan else None
-            kept = (left, top, right, bottom, z, self.mood == "ask", title, words, buttons, self.mode, self.task if is_task else "", self.rows() if is_task else (), status if status.startswith("“") else "", list(before), is_left)
-            is_new = kept != self.kept
-            if is_new:
-                if self.view: self.view.close()
-                self.view = Panel(right - left, bottom - top, z, self.mood, title, words, self.shown, 0, is_muted, buttons, self.mode, kept[10], kept[11], status, progress, before, is_left); self.kept = kept
-            moment = time.perf_counter(); step = min(0.1, moment - self.frame_at); self.frame_at = moment; is_busy = self.mood in ("thinking", "ask")
-            self.rate += ((2.2 if is_busy else 1) - self.rate) * min(1, step * 4); self.spin += step * self.rate; self.shown += (self.level - self.shown) * min(1, step * 14); self.level *= 0.9 ** (step / 0.05)
-            part = far(progress); self.part_shown = None if part is None else part if self.part_shown is None else self.part_shown + (part - self.part_shown) * min(1, step * 5)
-            p = self.view; p.tick(self.mood, self.shown, moment % 100000, status, self.part_shown, is_muted, self.spin)
-            e = 1 - (1 - min(1, (time.time() - self.opened) / 0.28)) ** 3; x = left + int((1 - e) * (right - left) * 0.3) * (-1 if is_left else 1)
-            p.put(self.hwnd, x, top, int(255 * max(0.05, e)), is_new or e < 1 or not self.is_whole); self.is_whole = e == 1
-            self.top, self.buttons, self.middle, self.reach, self.mute_at = (x, top), p.buttons, (x + p.core[0], top + p.core[1], z), p.r + 3 * z, (x + p.mute[0], top + p.mute[1]); return
-        if self.slot and self.view:  # it slides away
-            self.closing = self.closing or time.time(); e = (time.time() - self.closing) / 0.2; self.buttons = []
-            if e < 1: left, top, right, _ = self.slot; self.view.put(self.hwnd, left + int(e * e * (right - left) * 0.3) * (-1 if self.choices.get("side") == "left" else 1), top, int(255 * (1 - e)), True); return
-        if self.view: self.view.close()
-        self.slot, self.view, self.kept, self.closing, self.is_whole = None, None, None, 0.0, False; alpha = 255
-        if self.is_working and self.mood == "thinking":
-            mark = f"{self.plan_now}/{len(self.plan)}  " if self.plan and self.plan_now <= len(self.plan) else ""
-            now = ("Full control  " if self.level_of_asking == "full" else "") + (title or mark) + "" if title else ("Full control  " if self.level_of_asking == "full" else "") + mark + (self.typing and "Typing: " + self.typing or self.steps and self.steps[-1][0] or self.task or "Thinking")
-            p = Pill(now, status, self.mood, 0, time.time() % 1000, z); gap = 8 * z; is_left = x < (area[0] + area[2]) / 2
-            l = int(area[0] + gap if is_left else area[2] - gap - p.w); want = area[1] + gap if self.is_high else area[3] - gap - p.h
-            if self.box.is_open and self.pill_y is not None: want = self.pill_y
-            self.pill_y = want if self.pill_y is None or abs(want - self.pill_y) < 4 else self.pill_y + (want - self.pill_y) * 0.6
-            x, y = l, int(self.pill_y); self.pill_at = (x, y, x + p.w, y + p.h)
-        else: self.pill_y, self.pill_at = None, None; p = Picture(self.mood, title, words, self.level, time.time() % 1000, z, x > (area[0] + area[2]) / 2, self.choices.get("mute", False), self.is_over, buttons, self.mode, self.task if is_task else "", self.rows() if is_task else (), (y - area[1], area[3] - y), status, (self.plan_now - 1, len(self.plan)) if is_task and self.plan else None)
-        self.top, self.buttons = (x - p.cx, y - p.cy), p.buttons
-        self.middle, self.reach, self.mute_at = (x - p.cx + p.core[0], y - p.cy + p.core[1], z), p.r + 3 * z, (x - p.cx + p.mute[0], y - p.cy + p.mute[1])
-        screen, dc = u.GetDC(None), g32.CreateCompatibleDC(None); old = g32.SelectObject(dc, p.bitmap)
-        u.UpdateLayeredWindow(self.hwnd, screen, C.byref(W.POINT(x - p.cx, y - p.cy)), C.byref(W.SIZE(p.w, p.h)), dc, C.byref(W.POINT(0, 0)), 0, (C.c_ubyte * 4)(0, 0, alpha, 1), 2)
-        g32.SelectObject(dc, old); g32.DeleteDC(dc); u.ReleaseDC(None, screen); p.close()
-        self.level *= 0.9
-    def place_panel(self, area, z):
-        l, t, r, b = area; w = int(min(372 * z, (r - l) * 0.45)); return (l, t, l + w, b) if self.choices.get("side") == "left" else (r - w, t, r, b)
-    def dock(self):
-        """Other windows make room for the panel while it is open, and get it back after. Only from the window's own thread."""
-        want = self.is_awake and bool(self.slot) and self.choices.get("room", True)
-        if want == self.is_docked or (time.time() - self.opened < 0.35 if want else self.slot): return  # after the panel has come or gone, so that nothing holds up its movement
-        self.is_docked = want
-        if not want: return bar(1, self.hwnd)
-        edge = 0 if self.choices.get("side") == "left" else 2; w = self.slot[2] - self.slot[0]; bar(0, self.hwnd)
-        l, t, r, b = bar(2, self.hwnd, edge, self.slot); l, r = (l, l + w) if edge == 0 else (r - w, r); self.slot = bar(3, self.hwnd, edge, (l, t, r, b))
-    def undock(self):
-        if self.is_docked: self.is_docked = False; bar(1, self.hwnd)
-        self.slot = None
+        mark = f"{self.plan_now} of {len(self.plan)}: " if self.plan and self.plan_now <= len(self.plan) else ""
+        doing = ("Full control. " if self.level_of_asking == "full" else "") + (title or mark + (self.typing and "Typing: " + self.typing or self.steps and self.steps[-1][0] or self.task or "Thinking")) if is_work else title or words or "I’m listening"
+        moment = time.perf_counter(); step = min(0.1, moment - self.frame_at); self.frame_at = moment; is_busy = self.mood in ("thinking", "ask")
+        self.rate += ((2.2 if is_busy else 1) - self.rate) * min(1, step * 4); self.spin += step * self.rate; self.shown += (self.level - self.shown) * min(1, step * 14); self.level *= 0.9 ** (step / 0.05)
+        self.part_shown = None if progress is None else progress if self.part_shown is None else self.part_shown + (progress - self.part_shown) * min(1, step * 5)
+        d = {"mood": self.mood, "level": self.shown, "title": title, "words": words[:420], "over": self.is_over, "muted": self.choices.get("mute", False), "live": live, "status": status, "now": doing, "work": is_work, "part": self.part_shown, "spin": self.spin}
+        if is_open and not (part_said and self.kept):  # while the person talks, the sheet stays as it is: their words are in the island
+            buttons = ("Yes", "No") if self.mood == "ask" else ("Stop",) if self.is_working else ("Rest",) if self.is_awake else ()
+            has_reply = is_task or self.is_working or bool(self.reply); before = self.before[:-1] if has_reply else self.before
+            self.kept = (self.mood if is_busy else "", title, words, buttons, self.mode, self.task if is_task else "", tuple(self.rows()) if is_task else (), tuple(before), self.is_awake, self.pic[1] if self.pic and self.pic[0] == self.words and self.mood != "ask" else None)
+        elif not is_open and not self.isle.page: self.kept = None
+        isle = self.isle; spot = None if self.held else self.spot; tall = isle.frame(kind, d, self.kept, lambda i: Page(i.ink, i.sheet, *self.kept), is_open, spot); wide = isle.canvas.w
+        if self.held: x, y = self.held[0] - wide / 2, self.held[1] - isle.gap - isle.h.at / 2
+        else: x = area[0] + (area[2] - area[0] - wide) * (isle.side + 1) / 2; y = area[1] if isle.is_top else area[3] - isle.gap - isle.tall_now
+        mid = x + (isle.box[0] + isle.box[2]) / 2, y + (isle.box[1] + isle.box[3]) / 2
+        if self.was_mid and not self.held:  # let go: it flies to its place from where it was
+            for s, a, b in zip(self.fly, self.was_mid, mid): s.at, s.speed = a - b, 0.0
+            self.was_mid = None
+        if self.held: self.was_mid = mid
+        else:
+            for s in self.fly: isle.is_moving |= s.go(0, step, 0.42, 0.82)
+            x, y = x + self.fly[0].at, y + self.fly[1].at
+        self.top, self.buttons = (round(x), round(y)), isle.hits; isle.put(self.hwnd, *self.top, tall)
+    @property
+    def spot(self): return self.away or (self.choices.get("spot") if self.choices.get("spot") in SPOTS else "top")
+    def sit(self, spot):
+        """Another place on the edge of the screen. It flies there."""
+        b, (x, y) = self.isle.box, self.top; self.was_mid = x + (b[0] + b[2]) / 2, y + (b[1] + b[3]) / 2; self.choices["spot"], self.away = spot, ""; self.keep_choices(); self.isle.is_moving = True
+        if self.hwnd: u.PostMessageW(self.hwnd, 0x8001, 0, 0)
     def area(self, x, y):
         info = (C.c_long * 10)(40); u.GetMonitorInfoW(u.MonitorFromPoint(W.POINT(x, y), 2), info); return list(info)[5:9]
     def pick(self, here):
         x, y = here.x - self.top[0], here.y - self.top[1]
-        for word, a, b, c, d in self.buttons:
-            if a <= x <= c and b <= y <= d:
-                if word == "write": self.write_to_me()
-                elif word in ("chat", "task"): self.set_mode(word)
-                elif word == "rest": threading.Thread(target=self.rest, daemon=True).start()
-                elif word == "stop": threading.Thread(target=self.stop, daemon=True).start()
-                elif self.asking: self.answer(word)
-                return True
-        return bool(self.asking) or math.hypot(here.x - self.middle[0], here.y - self.middle[1]) > self.reach  # the card beside the buttons does nothing
+        key = next((k_ for k_, a, b, c, d in self.buttons if a <= x <= c and b <= y <= d), "")
+        if key == "write": self.write_to_me()
+        elif key == "mic": threading.Thread(target=self.mic, args=(not self.has_mic, "a click on the small microphone"), daemon=True).start()
+        elif key == "voice": self.mute(not self.choices.get("mute", False))
+        elif key in ("chat", "task"): self.set_mode(key)
+        elif key == "rest": threading.Thread(target=self.rest, daemon=True).start()
+        elif key == "stop": threading.Thread(target=self.stop, daemon=True).start()
+        elif key in ("yes", "no"): self.answer(key) if self.asking else None
+        elif key == "isle" and not self.asking: self.click()
     def click(self):
-        if self.is_working or not self.has_mic: return self.write_to_me()  # only the stop button stops the work
+        """A click on the island itself. Resting: it wakes. Awake or at work: its sheet comes down, or goes up again."""
+        if self.is_awake or self.is_working:
+            is_down = self.isle.is_open; self.is_pinned, self.open_until = not is_down, 0.0; self.is_over = self.is_over and not is_down; self.paint(); return
+        if not self.has_mic: return self.write_to_me()
         if self.state == "need": self.order({"setup": True})
         elif self.state in ("taken", "error") and not (self.ears and self.ears.poll() is None): self.show("thinking", "", "Waking my ears"); self.wake_up()
-        elif self.is_awake: threading.Thread(target=self.rest, daemon=True).start()
         elif self.state == "hearing": self.order({"press": True})
         else: self.wake_up()
     def menu(self, x, y):
@@ -1309,9 +1408,9 @@ class Nova:
         u.AppendMenuW(m, 0, 13, "Turn my microphone off (only Jarvis)" if self.has_mic else "Turn my microphone on"); u.AppendMenuW(m, 0, 14, "Write to me  (Ctrl + Alt + J)"); u.AppendMenuW(m, 0, 40, "What I remember about you")
         u.AppendMenuW(m, 0, 4, "Turn Jarvis’s voice on" if self.choices.get("mute") else "Mute Jarvis’s voice"); u.AppendMenuW(m, 0, 6, "Stop waiting for “Jarvis”" if self.wake else "Wait for “Jarvis”"); u.AppendMenuW(m, 0 if self.last else 1, 1, "Copy my last words"); u.AppendMenuW(m, 0, 5, "Teach me words"); v = u.CreatePopupMenu(); u.AppendMenuW.argtypes = [W.HMENU, W.UINT, P, W.LPCWSTR]
         for i, (name, word) in enumerate(VOICES): u.AppendMenuW(v, 8 if name == self.choices.get("voice", VOICES[0][0]) else 0, 20 + i, word)
-        u.AppendMenuW(m, 0x10, v, "Voice"); u.AppendMenuW(m, 0, 2, "Set up hearing"); u.AppendMenuW(m, 0, 10, "My second brain: how I think"); w = u.CreatePopupMenu()
+        u.AppendMenuW(m, 0x10, v, "Voice"); u.AppendMenuW(m, 0, 12, "Settings and sign-in"); u.AppendMenuW(m, 0, 2, "Set up hearing"); u.AppendMenuW(m, 0, 10, "My second brain: how I think"); w = u.CreatePopupMenu()
         for i, (name, (word, _)) in enumerate(LEVELS.items()): u.AppendMenuW(w, 8 if name == self.level_of_asking else 0, 50 + i, word)
-        u.AppendMenuW(m, 0x10, w, "How much I ask you"); u.AppendMenuW(m, 0, 15, "Do not tell my phone when a job is done" if self.choices.get("alerts", True) else "Tell my phone when a job is done"); u.AppendMenuW(m, 0, 11, "Do not add skills to my messages" if self.choices.get("skills", True) else "Add the right skill to my messages"); u.AppendMenuW(m, 0, 9, "Open my panel on the right" if self.choices.get("side") == "left" else "Open my panel on the left"); u.AppendMenuW(m, 0, 8, "Hide the live view of my work" if self.choices.get("live", True) else "Show my work live"); u.AppendMenuW(m, 0, 7, "Stop listening to my phone" if self.choices.get("phone", True) else "Listen to my phone"); u.AppendMenuW(m, 0x800, 0, None); u.AppendMenuW(m, 0, 3, "Close Jarvis")
+        u.AppendMenuW(m, 0x10, w, "How much I ask you"); u.AppendMenuW(m, 0, 15, "Do not tell my phone when a job is done" if self.choices.get("alerts", True) else "Tell my phone when a job is done"); u.AppendMenuW(m, 0, 11, "Do not add skills to my messages" if self.choices.get("skills", True) else "Add the right skill to my messages"); s = u.CreatePopupMenu(); [u.AppendMenuW(s, 8 if name == self.spot else 0, 60 + i, word) for i, (name, (word, *_)) in enumerate(SPOTS.items())]; u.AppendMenuW(m, 0x10, s, "Where I sit"); u.AppendMenuW(m, 0, 8, "Hide the live view of my work" if self.choices.get("live", True) else "Show my work live"); u.AppendMenuW(m, 0, 7, "Stop listening to my phone" if self.choices.get("phone", True) else "Listen to my phone"); u.AppendMenuW(m, 0x800, 0, None); u.AppendMenuW(m, 0, 3, "Close Jarvis")
         if getattr(self, "news", None): u.AppendMenuW(m, 0, 16, "What is being worked on now"); u.AppendMenuW(m, 0, 17, "Do not tell me news from my other apps" if self.choices.get("news", True) else "Tell me news from my other apps"); u.AppendMenuW(m, 0, 18, "Hide the words of messages on my phone" if self.choices.get("news_words") else "Show the words of messages on my phone")
         if getattr(getattr(self, "phone", None), "camera", None):
             import camera
@@ -1324,9 +1423,10 @@ class Nova:
         elif got == 3000: import camera; self.phone.camera.stop("The phones were forgotten on the laptop."); self.phone.screen.stop("The phones were forgotten on the laptop."); camera.keep({}); self.show("done", "", "No phone can see the camera or this screen now", 4)
         elif got == 41: self.choices["screen"] = not self.choices.get("screen", True); self.keep_choices(); self.show("done", "", "Your paired phone can see this screen when it asks" if self.choices["screen"] else "No phone can see this screen live now", 4)
         elif got == 19: self.choices["camera"] = not self.choices.get("camera", True); self.keep_choices(); self.show("done", "", "Your paired phone can see the camera when it asks" if self.choices["camera"] else "No phone can see the camera now", 4)
+        elif got and 60 <= got < 66: self.sit(list(SPOTS)[got - 60])
         elif got and 50 <= got < 53: self.set_level(list(LEVELS)[got - 50], True, "the menu here")
         elif got == 40: memory.facts() or memory.write([]); subprocess.Popen(["notepad.exe", memory.FACTS])
-        elif got and got >= 20: self.choices["voice"] = VOICES[got - 20][0]; save(CHOICES, self.choices); self.tell({"voice": self.choices["voice"]}); self.speak("Hi, it’s Jarvis. This is how I sound.")
+        elif got and got >= 20: self.use_voice(VOICES[got - 20][0])
         elif got == 10: second.way(); subprocess.Popen(["notepad.exe", second.WAY])
         elif got == 13: threading.Thread(target=self.mic, args=(not self.has_mic,), daemon=True).start()
         elif got == 14: self.write_to_me()
@@ -1335,19 +1435,19 @@ class Nova:
         elif got == 18: self.news.switch("wordsoff" if self.choices.get("news_words") else "wordson")
         elif got == 15: self.choices["alerts"] = not self.choices.get("alerts", True); save(CHOICES, self.choices)
         elif got == 11: self.choices["skills"] = not self.choices.get("skills", True); save(CHOICES, self.choices)
-        elif got == 9: self.undock(); self.choices["side"] = "right" if self.choices.get("side") == "left" else "left"; save(CHOICES, self.choices); self.paint()
         elif got == 8: self.choices["live"] = not self.choices.get("live", True); save(CHOICES, self.choices)
         elif got == 7: self.choices["phone"] = not self.choices.get("phone", True); save(CHOICES, self.choices); self.show("done", "", "Your phone can ask me" if self.choices["phone"] else "Your phone can’t ask me now", 3)
         elif got == 4: self.mute(not self.choices.get("mute", False))
         elif got == 6: self.wait_for_name(not self.wake)
         elif got == 5: lines(); subprocess.Popen(["notepad.exe", LIST])
         elif got == 2: self.order({"setup": True})
+        elif got == 12: threading.Thread(target=self.setup.open, daemon=True).start()
         elif got == 3: u.PostMessageW(self.hwnd, 0x10, 0, 0)
     def shine(self):
         """A ring on the screen where it has just pressed. Clicks go through it."""
         if not getattr(self, "halo", None):
             self.halo = u.CreateWindowExW(0x080800A8, "NovaFloat", "Jarvis pointer", 0x80000000, 0, 0, 1, 1, None, None, k.GetModuleHandleW(None), None); u.ShowWindow(self.halo, 4)
-        p = (time.time() - self.glow_at) / 0.7; z = self.middle[2] if hasattr(self, "middle") else 1; size = int(96 * z)
+        p = (time.time() - self.glow_at) / 0.7; z = self.isle.z if self.isle else 1; size = int(96 * z)
         if p >= 1: self.glow = None; u.ShowWindow(self.halo, 0); return
         bits = P(); bitmap = g32.CreateDIBSection(None, (C.c_uint32 * 11)(40, size, (-size) & 0xFFFFFFFF, 1 | 32 << 16), 0, C.byref(bits), None, 0); image = P()
         gp.GdipCreateBitmapFromScan0(size, size, size * 4, 0xE200B, bits, C.byref(image)); g = new(gp.GdipGetImageGraphicsContext, image); gp.GdipSetSmoothingMode(g, 4)
@@ -1382,50 +1482,39 @@ class Nova:
         if msg == 0x0312: self.box.hide() if self.box.is_open else self.write_to_me(); return 0
         if msg == 0x21: return 3  # a click never takes the cursor out of the message box
         if msg in (0x0113, 0x8001):
-            now, is_open = time.time(), self.is_awake or bool(self.slot)
+            now, isle = time.time(), self.isle; is_open = self.is_awake or isle.is_moving or isle.is_open
             if is_open != self.fast: self.fast = is_open; u.SetTimer(hwnd, 1, 10 if is_open else 50, None)
-            if msg == 0x0113 and now - self.beat >= 0.045:
-                self.beat = now; self.dock(); self.slow(hwnd)
-            if self.left_at and now - self.left_at > 1.2: self.left_at, self.is_over = 0.0, False; self.paint()
+            if msg == 0x0113 and now - self.beat >= 0.045: self.beat = now; self.slow(hwnd)
+            if self.over_at and not self.is_over and now - self.over_at > 0.25: self.is_over = True; self.paint()  # it does not grow when the pointer only passes
+            if self.left_at and now - self.left_at > 0.7: self.left_at, self.is_over = 0.0, False; self.paint()
             if is_open:
                 # Smooth while something happens. Awake for hours and nothing said: fewer pictures.
-                if self.mood != "hearing" or self.part or self.level > 0.08 or now - self.opened < 20: self.calm_at = now
-                gap = 0.012 if now - self.opened < 0.35 or self.closing or not self.is_awake else 0.028 if now - self.calm_at < 20 else 0.06
+                if self.mood != "hearing" or self.part or self.level > 0.08 or isle.is_moving: self.calm_at = now
+                gap = 0.008 if isle.is_moving else 0.04 if isle.is_open and now - self.calm_at < 6 else 0.03 if now - self.calm_at < 6 else 0.08
                 if msg == 0x8001 or time.perf_counter() - self.frame_at >= gap: self.paint()
-            elif msg == 0x8001 or self.mood in ("hearing", "thinking") or self.until and int(now * 20) % 5 == 0 or self.until and now > self.until: self.paint()
+            elif msg == 0x8001 or self.mood in ("hearing", "thinking") or self.until and now > self.until: self.paint()
             return 0
         here = W.POINT(); u.GetCursorPos(C.byref(here))
-        if msg == 0x0201: u.SetCapture(hwnd); self.grab = [here.x, here.y, *self.choices["at"], False]; return 0
+        if msg == 0x0201: u.SetCapture(hwnd); self.grab = [here.x, here.y, False]; return 0
         if msg == 0x0200:
-            if self.grab and self.slot: pass  # the panel stays where it is
-            elif self.grab:
-                gx, gy, ax, ay, moved = self.grab
-                if moved or abs(here.x - gx) + abs(here.y - gy) > 6: self.grab[4] = True; self.choices["at"] = [ax + here.x - gx, ay + here.y - gy]; self.paint()
-            elif not self.is_tracking:
-                self.is_tracking, self.left_at = True, 0.0
+            if self.grab and not self.isle.is_open:  # carried, also to another screen
+                if self.grab[2] or math.hypot(here.x - self.grab[0], here.y - self.grab[1]) > 8: self.grab[2], self.held, self.is_over, self.over_at = True, (here.x, here.y), False, 0.0; self.paint()
+            elif not self.grab and not self.is_tracking:
+                self.is_tracking, self.left_at, self.over_at = True, 0.0, time.time()
                 if self.until: self.until = max(self.until, time.time() + 4)
-                if not self.is_over: self.is_over = True; self.paint()
                 track = (C.c_uint32 * 6)(24, 2); C.cast(C.byref(track, 8), C.POINTER(W.HWND))[0] = hwnd; u.TrackMouseEvent(track)
             return 0
-        if msg == 0x02A3: self.is_tracking, self.left_at = False, time.time(); return 0  # stays a moment, so that the pointer can reach the card
+        if msg == 0x02A3: self.is_tracking, self.left_at, self.over_at = False, time.time(), 0.0; return 0  # stays a moment, so that the pointer can come back
         if msg == 0x0202 and self.grab:
-            moved, self.grab = self.grab[4], None; u.ReleaseCapture()
-            if not moved:
-                if u.GetMessageExtraInfo() == MINE: return 0  # its own hand
-                if time.time() - self.clicked_at < 0.6: return 0  # the second half of a double click would undo the first
-                self.clicked_at = time.time()
+            moved, self.grab = self.grab[2], None; u.ReleaseCapture()
             if moved:
-                a, z = self.area(*self.choices["at"]), 37 * u.GetDpiForWindow(hwnd) / 96
-                x, y = self.choices["at"]; self.choices["at"] = [int(min(max(x, a[0] + z), a[2] - z)), int(min(max(y, a[1] + z), a[3] - z))]; save(CHOICES, self.choices); self.paint()
-            else:
-                x, y, z = self.middle; has_button = self.is_over or self.slot or self.choices.get("mute")
-                if (has_button or not self.has_mic) and math.hypot(here.x - (2 * x - self.mute_at[0]), here.y - self.mute_at[1]) <= 13 * z: threading.Thread(target=self.mic, args=(not self.has_mic, "a click on the small microphone"), daemon=True).start()
-                elif has_button and math.hypot(here.x - self.mute_at[0], here.y - self.mute_at[1]) <= 13 * z: self.mute(not self.choices.get("mute", False))
-                elif not self.pick(here): self.click()
-            return 0
+                a = self.area(here.x, here.y); part = (here.x - a[0]) / (a[2] - a[0]); self.held, self.away = None, ""; self.choices["at"] = [(a[0] + a[2]) // 2, (a[1] + a[3]) // 2]
+                self.choices["spot"] = ("top" if here.y < (a[1] + a[3]) / 2 else "bottom") + (" left" if part < 1 / 3 else " right" if part > 2 / 3 else ""); self.keep_choices(); self.paint(); return 0
+            if u.GetMessageExtraInfo() == MINE or time.time() - self.clicked_at < 0.6: return 0  # its own hand, or the second half of a double click, which would undo the first
+            self.clicked_at = time.time(); self.pick(here); return 0
         if msg == 0x0205: self.menu(here.x, here.y); return 0
-        if msg == 0x02E0 or msg == 0x007E: self.undock(); self.paint(); return 0
-        if msg == 0x0010: self.undock(); u.DestroyWindow(hwnd); return 0
+        if msg == 0x02E0 or msg == 0x007E: self.paint(); return 0
+        if msg == 0x0010: u.DestroyWindow(hwnd); return 0
         if msg == 0x0002: u.PostQuitMessage(0); return 0
         return u.DefWindowProcW(hwnd, msg, wp, lp)
     def run(self):
@@ -1434,16 +1523,18 @@ class Nova:
         self.keep, inst = PROC(self.on), k.GetModuleHandleW(None)
         u.RegisterClassW(C.byref(Class(0, self.keep, 0, 0, inst, None, u.LoadCursorW(None, 32649), None, None, "NovaFloat")))
         self.hwnd = u.CreateWindowExW(0x08080088, "NovaFloat", "Jarvis", 0x80000000, 0, 0, 1, 1, None, None, inst, None)
-        if "at" not in self.choices:
-            a, z = self.area(0, 0), u.GetDpiForWindow(self.hwnd) / 96; self.choices["at"] = [int(a[2] - 56 * z), int(a[1] + (a[3] - a[1]) * 0.6)]
+        for old in ("side", "room"): self.choices.pop(old, None)  # of the panel that stood at the side before
+        self.choices.setdefault("at", [0, 0]); self.setup = Setup(self, VOICES, LEVELS)
+        if not allow.is_done(): self.choices.setdefault("news", False)  # a new person chooses that first
         if PORT == 47613: u.RegisterHotKey(W.HWND(self.hwnd), 1, 0x4003, 0x4A)  # Ctrl + Alt + J: write to Jarvis
         self.paint(); u.ShowWindow(self.hwnd, 4); u.SetTimer(self.hwnd, 1, 50, None)
-        Panel(300, 700, 1, "hearing", "I’m listening", "…", 0, 0, choices=("Rest",)).close()  # the first drawing is slow: not when it is called
+        Page(self.isle.ink, self.isle.sheet, "hearing", "I’m listening", "…", ("Rest",)).close()  # the first drawing is slow: not when it is called
         for job in (self.door, self.listen, self.renew, self.study_chats): threading.Thread(target=job, daemon=True).start()
         if self.choices.get("wake", True): self.wait_for_name(True, False)
         if not self.has_mic: self.state = "off"
         log("started" + (" again after a fault" if stay.is_again() else "") + ("" if self.has_mic else ", with its microphone off"))
         if stay.is_again() and load(AWAKE, {}).get("is") and self.has_mic: threading.Timer(4, self.wake_up, args=("it was awake before the fault",)).start()
+        if PORT == 47613 or "NOVA_SETUP" in os.environ: threading.Thread(target=self.first_look, daemon=True).start()
         if PORT == 47613 or "NOVA_CHATS" in os.environ: self.news = News(self)
         if PORT == 47613 or "NOVA_PHONE" in os.environ: self.phone = Phone(self, is_locked, one_job)
         def names():  # the list of programs takes seconds to get, so it is there before the first request
@@ -1460,7 +1551,7 @@ class Nova:
         while u.GetMessageW(C.byref(m), None, 0, 0) > 0:
             if self.box.key(m): continue
             u.TranslateMessage(C.byref(m)); u.DispatchMessageW(C.byref(m))
-        log("closed")
+        log("closed"); self.setup.close()
         if self.ears and self.ears.poll() is None:
             self.ears.stdin.close()
             try: self.ears.wait(4)

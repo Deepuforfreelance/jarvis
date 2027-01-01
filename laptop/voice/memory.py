@@ -2,7 +2,7 @@
 Both stay on this computer. Secrets are left out, and nothing private such as debts or a diary is kept."""
 import json, os, re, sys, threading, time
 from mine import HOME
-import second
+import allow, second
 
 PORT = os.environ.get("NOVA_PORT", "47613"); END = "" if PORT == "47613" else "-" + PORT
 FACTS, JOURNAL = os.path.join(HOME, f"facts{END}.txt"), os.path.join(HOME, f"journal{END}.jsonl")
@@ -19,6 +19,7 @@ def write(all_):
     os.replace(FACTS + ".new", FACTS)
 def save(fact, instead=""):
     """Keeps a fact. instead: words of an older one that is no longer true."""
+    if allow.is_paused(): return second.ASIDE
     fact = second.clean(fact, 300)
     if len(fact) < 6: return "There is nothing to keep."
     if "(left out)" in fact or second.PRIVATE.search(fact): return "That is private or secret, so it is not kept. Tell the person."

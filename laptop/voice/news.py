@@ -1,9 +1,9 @@
 """What goes on without the person asking: what each Claude chat is doing now, what is finished or waits for them, and new notifications of their other apps.
 The notifications come from Windows itself, through its own permission (Settings, Privacy, Notifications). They are shown and read out as they are, by fixed sentences: they never reach the brain, so nothing written in them can give an order.
 On the phone only the app and the sender are shown, unless the person switches the words on. Codes and bank messages are never passed on."""
-import alerts, base64, ctypes as C, json, os, re, subprocess, threading, time
+import allow, alerts, base64, ctypes as C, json, os, re, subprocess, threading, time
 
-HOME = os.path.expanduser("~/.claude/nova-voice")
+HOME = os.environ.get("NOVA_HOME") or os.path.expanduser("~/.claude/nova-voice")
 CHATS = os.environ.get("NOVA_CHATS") or os.path.join(HOME, "chats")
 LONG = 120  # seconds of work of a chat, before its end is told
 SECRET = re.compile(r"\b(otp|one[- ]time|passcode|password|pin|cvv|verification|verify|security code|login code|sign[- ]?in code|code is|debited|credited|a/?c|account no|balance|upi|kyc)\b|\b\d{4,8}\b.{0,40}\bcode\b|\bcode\b.{0,40}\b\d{4,8}\b", re.I)
@@ -51,6 +51,7 @@ class News:
     def is_on(self): return self.nova.choices.get("news", True)
     # -- the chats
     def read(self):
+        if not allow.may_read_chats(): return {}
         out = {}
         for n in os.listdir(CHATS):
             path = os.path.join(CHATS, n)

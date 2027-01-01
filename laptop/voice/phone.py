@@ -3,7 +3,7 @@ whether its owner, signed in on their phone, sent something. Only that sign-in c
 Nothing runs without ~/.claude/nova-voice/phone.json: {"dir": the app's folder, with web/config.json and private/feed-key.txt, "push": the address that passes alerts on}. phone/setup.mjs writes it."""
 import alerts, friend, json, os, re, threading, time, urllib.error, urllib.request
 
-HOME = os.path.expanduser("~/.claude/nova-voice")
+HOME = os.environ.get("NOVA_HOME") or os.path.expanduser("~/.claude/nova-voice")
 FILE = os.environ.get("NOVA_PHONE") or os.path.join(HOME, "phone.json")
 SHOT = os.path.join(HOME, "phone-shot.txt")
 LOG = os.path.join(HOME, "phone-log.txt")

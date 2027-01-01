@@ -8,3 +8,19 @@ phone/web/push.json
 phone/web/dist-*/
 *.db
 .env*
+# What Jarvis knows about a person. It lives in ~/.claude/nova-voice and never belongs in here
+my-*.txt
+my-chats/
+call-me.txt
+facts*.txt
+journal*.jsonl
+setup.json
+account.json
+other-people/
+routines.json
+areas.json
+phone.json
+camera.dat
+jarvis-log*.txt
+float-*.json
+chrome-*/

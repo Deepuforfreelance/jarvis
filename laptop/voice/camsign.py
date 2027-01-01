@@ -25,7 +25,7 @@ else:
     def blink(on=True): dot.configure(fg="#FFFFFF" if on else "#C81E2B"); w.after(600, blink, not on)
     blink()
 w.update_idletasks(); wide, high = w.winfo_reqwidth(), w.winfo_reqheight()
-w.geometry(f"+{(w.winfo_screenwidth() - wide) // 2}+{(w.winfo_screenheight() - high) // 2 if sys.argv[1:2] == ['pair'] else 0}")
+w.geometry(f"+{(w.winfo_screenwidth() - wide) // 2 if sys.argv[1:2] == ['pair'] else max(0, int(w.winfo_screenwidth() * 0.335) - wide)}+{(w.winfo_screenheight() - high) // 2 if sys.argv[1:2] == ['pair'] else 0}")
 def ready():
     if w.winfo_viewable(): print("ready", flush=True)
     else: w.after(50, ready)

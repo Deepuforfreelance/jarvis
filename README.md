@@ -21,21 +21,23 @@ Click the picture to watch the launch film (just under 2 minutes, with sound).
 **It works on your laptop**
 
 - Opens apps, clicks and types for you, one step at a time.
-- Shows every step live in a slim bar at the edge of the screen, which moves away when Jarvis needs that spot.
+- Sits at the edge of your screen as a small dark island. When you call it, the island grows smoothly and shows what it hears and does.
+- Goes to any corner: drag it there, or say "go to the bottom left corner".
 - Takes more words while it works. Say or write them, and they join the job.
 - Lets you choose how much it asks: for everything, for an important yes (sending, deleting), or not at all with Full control. Say it, or pick it on the phone.
 - Stays awake until you tell it to rest, and starts itself again if it ever stops.
 - Learns the names and words you use, so it mishears them less.
 - Works with WhatsApp and Gmail, reads your screen, and can watch and hear your videos.
 - Runs your own routines from one phrase, such as "Good morning".
-- Talks like a friend, and calls you what you like: write it into `call-me.txt`, such as "sir".
+- Talks like a friend, and calls you what you like, such as "sir".
+- Explains with drawings: steps, bars, shares, lines, comparisons and idea maps. Say "show me how a rainbow forms".
 - Sets reminders and timers, and does the last job once more when you say "do that again".
 
 **It remembers**
 
 - Keeps what you ask it to remember, and forgets it when you say so. Right-click the icon to see or change the list.
-- Knows what it did for you before, and reads your earlier Claude chats when they help.
-- Knows the plans and notes you wrote, if you name their folders in `my-places.txt`. Papers about banks, loans, identity and passwords are skipped.
+- Knows what it did for you before, and reads your earlier Claude chats when they help, if you allow it.
+- Knows the plans and notes you wrote, in the folders you choose: Word, Excel, PowerPoint, text and web pages. Papers about banks, loans, identity and passwords are skipped.
 - Everything it remembers is kept in files on your laptop. What fits a request goes to Claude with it. Passwords are left out.
 
 **It works with Claude**
@@ -70,6 +72,20 @@ Click the picture to watch the launch film (just under 2 minutes, with sound).
 - Node.js 22 or newer
 - For the phone app: a free [Supabase](https://supabase.com) project and a free [Vercel](https://vercel.com) account
 
+## Your data
+
+Everyone who installs Jarvis starts with an empty one. It holds nothing about the person who built it, and nothing about you is sent to them.
+
+- **You sign in with your own Claude account**, on Claude's own page. Jarvis never sees your password.
+- **Nothing of yours is read until you switch it on.** The settings page has a separate switch for your Claude chats, and a list for the folders with your notes.
+- **What it learns stays on your computer**, in `.claude\nova-voice`. Only the few lines that fit a request go to your own Claude account with it.
+- **Another account gets another memory.** When someone else signs in to Claude, Jarvis stops using what it knows and asks who is there.
+- **"Forget everything"** on the same page deletes all it learned. Your chats and files stay.
+
+Passwords, card numbers and email addresses are taken out of what it reads. That works by rules, so it can miss one: do not give it folders with secrets.
+
+If you change the code and share it, run `python laptop/voice/test_clean.py` first. It looks for keys, addresses and personal files.
+
 ## Set it up on your laptop
 
 Open PowerShell in the folder where you downloaded this, then run:
@@ -78,12 +94,14 @@ Open PowerShell in the folder where you downloaded this, then run:
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-Add `-StartWithWindows` if you want Jarvis to be ready each time you sign in. When it is done:
+Add `-StartWithWindows` if you want Jarvis to be ready each time you sign in. Jarvis then starts, and its settings page opens:
 
-1. Open the `Jarvis` shortcut in the folder `.claude\nova-voice`, inside your user folder. A round icon appears.
-2. Right-click the icon, choose "Set up hearing", and allow the microphone.
+1. Sign in with your Claude account.
+2. Choose your name, a voice, what Jarvis may read and how much it asks. Allow the microphone.
 3. Start Claude Code again, so Jarvis also speaks in your chats.
 4. Say "Hey Jarvis".
+
+To come back to the page, right-click the island and choose "Settings and sign-in". To start Jarvis by hand, open the `Jarvis` shortcut in the folder `.claude\nova-voice`, inside your user folder.
 
 To get a newer version later, download it and run the same command with `-Update`.
 
@@ -121,6 +139,8 @@ python phone/web/build.py test
 python phone/web/test/run.py
 python laptop/voice/test_second.py
 python laptop/voice/test_ears.py
+python laptop/voice/test_setup.py
+python laptop/voice/test_clean.py
 ```
 
 The tests use made-up names and a database that lives only in memory. The live screen and camera need a real laptop, so it is not part of these tests.

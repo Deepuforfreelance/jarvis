@@ -8,7 +8,7 @@ for f, back, args in [(u.CreateWindowExW, H, [W.DWORD, W.LPCWSTR, W.LPCWSTR, W.D
     (u.SetFocus, H, [H]), (u.GetForegroundWindow, H, []), (u.SetForegroundWindow, W.BOOL, [H]), (u.IsWindow, W.BOOL, [H]), (u.ShowWindow, W.BOOL, [H, C.c_int]), (u.IsWindowVisible, W.BOOL, [H]), (u.SetWindowPos, W.BOOL, [H, H, C.c_int, C.c_int, C.c_int, C.c_int, W.UINT]), (u.MoveWindow, W.BOOL, [H, C.c_int, C.c_int, C.c_int, C.c_int, W.BOOL]),
     (u.GetWindowTextLengthW, C.c_int, [H]), (u.GetWindowTextW, C.c_int, [H, W.LPWSTR, C.c_int]), (u.SetWindowTextW, W.BOOL, [H, W.LPCWSTR]), (u.BeginPaint, W.HDC, [H, C.c_void_p]), (u.EndPaint, W.BOOL, [H, C.c_void_p]), (u.DrawTextW, C.c_int, [W.HDC, W.LPCWSTR, C.c_int, C.c_void_p, W.UINT]), (u.FillRect, C.c_int, [W.HDC, C.c_void_p, W.HANDLE]), (u.LoadCursorW, W.HANDLE, [W.HINSTANCE, C.c_void_p]),
     (g.SetTextColor, W.DWORD, [W.HDC, W.DWORD]), (g.SetBkColor, W.DWORD, [W.HDC, W.DWORD]), (g.SetBkMode, C.c_int, [W.HDC, C.c_int]), (g.CreateSolidBrush, W.HANDLE, [W.DWORD]), (g.SelectObject, W.HANDLE, [W.HDC, W.HANDLE]), (g.DeleteObject, W.BOOL, [W.HANDLE]), (g.CreateFontW, W.HANDLE, [C.c_int] * 5 + [W.DWORD] * 8 + [W.LPCWSTR]), (k.GetModuleHandleW, W.HMODULE, [W.LPCWSTR])]: f.restype, f.argtypes = back, args
-NIGHT, FIELD, WHITE, PALE = 0x181006, 0x261C0B, 0xFFFFFF, 0xD3C6A9  # 0xBBGGRR
+NIGHT, FIELD, WHITE, PALE = 0x1E1810, 0x483D2E, 0xFFFFFF, 0xB3A693  # 0xBBGGRR, the colours of the island
 
 class Box:
     def __init__(self, send):
