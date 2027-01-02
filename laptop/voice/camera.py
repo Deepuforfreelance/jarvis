@@ -59,7 +59,16 @@ class Camera:
         self.nova, self.where, self.answer, self.is_locked, self.one_job = nova, where, reply, is_locked, one_job
         self.on, self.is_pairing, self.used, self.lock, self.turn = None, False, {}, threading.Lock(), 0
     def allowed(self): return self.nova.choices.get(self.kind["key"], True)
-    coming = None  # (phone, sid) while it starts
+    coming, at = None, ""  # (phone, sid) while it starts, and how far that is: browser, sign, capture
+    def step(self, id, sid, at):
+        """Tells the phone how far the start really is. Beside the work, so that it costs no time. The database takes nothing more for a start that is over."""
+        if not self.coming or self.coming[1] != sid: return
+        self.at = at
+        def tell():
+            try:
+                if self.coming and self.coming[1] == sid: self.answer(id, "work", cam="starting", sid=sid, at=self.at)
+            except OSError: pass  # no internet for a moment: the next one says it
+        threading.Thread(target=tell, daemon=True).start()
     def ask(self, id, c, sent):
         """One request of the phone. c: {cam, t, kid, mac, pub}."""
         what = str(c.get("cam")); say = lambda **k: self.answer(id, "done", **k)
@@ -76,11 +85,11 @@ class Camera:
         self.used[kid] = t
         if what == "beat":
             if self.on and self.on["kid"] == kid: self.on["beat"] = time.time(); return say(cam="on", sid=self.on["sid"], **({"hid": 1} if self.is_hidden else {}))
-            if self.coming and self.coming[0] == kid: return self.answer(id, "work", cam="starting", sid=self.coming[1])  # a busy laptop needs its time
+            if self.coming and self.coming[0] == kid: return self.answer(id, "work", cam="starting", sid=self.coming[1], at=self.at)  # a busy laptop needs its time
             return say(cam="off", why=self.why())
         if what == "on":
             if self.on and self.on["kid"] == kid: self.on["beat"] = time.time(); return say(cam="on", sid=self.on["sid"])
-            if self.coming and self.coming[0] == kid: return self.answer(id, "work", cam="starting", sid=self.coming[1])
+            if self.coming and self.coming[0] == kid: return self.answer(id, "work", cam="starting", sid=self.coming[1], at=self.at)
             self.stop(""); self.answer(id, "work", cam="starting"); threading.Thread(target=self.start, args=(id, kid, p["root"], self.turn)).start()
     def why(self): return getattr(self, "ended", "") or self.kind["name"] + " is off."
     def pair(self, id, pub):
@@ -102,16 +111,16 @@ class Camera:
         with self.lock:
             sid, sign, cam, why, jobs = secrets.token_hex(16), None, None, self.kind["fail"], []
             try:
-                self.coming = (kid, sid); name = "" if os.environ.get("NOVA_CAMERA_TEST") else "the screen" if self.kind is SCREEN else device()
+                self.coming, self.at = (kid, sid), "browser"; name = "" if os.environ.get("NOVA_CAMERA_TEST") else "the screen" if self.kind is SCREEN else device()
                 if not name and not os.environ.get("NOVA_CAMERA_TEST"): why = "I found no camera on your laptop."; raise OSError
                 w = self.where; c = json.load(open(os.path.join(w["dir"], "web", "config.json"), encoding="utf8"))
                 # Both get ready at the same time, but the picture starts only when the sign stands on the screen.
                 cam = subprocess.Popen([self.node(), os.path.join(HERE, "camera.mjs"), "run"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, creationflags=HIDDEN); jobs = [self.one_job(cam)]
                 cam.stdin.write(json.dumps({"url": w.get("live") or c["url"], "key": c["key"], "topic": "cam-" + mac(root, "topic|" + sid).hex()[:40], "secret": base64.b64encode(mac(root, "picture|" + sid)).decode(), "profile": os.path.join(HOME, ("chrome-screen" if self.kind is SCREEN else "chrome-camera") + END), "screen": self.kind is SCREEN, "test": not name, "hide": self.kind is SCREEN and is_secret_open()}) + "\n"); cam.stdin.flush()
-                threading.Thread(target=self.hear, args=(cam.stderr,), daemon=True).start(); self.answer(id, "work", cam="starting", sid=sid)
+                threading.Thread(target=self.hear, args=(cam.stderr, id, sid), daemon=True).start(); self.answer(id, "work", cam="starting", sid=sid, at=self.at)
                 sign = subprocess.Popen([sys.executable, os.path.join(HERE, "camsign.py"), *self.kind["sign"]], stdout=subprocess.PIPE, text=True, creationflags=HIDDEN); jobs.append(self.one_job(sign))
                 if sign.stdout.readline().strip() != "ready": why = "The sign on the laptop did not appear, so it stayed off."; raise OSError
-                cam.stdin.write("begin\n"); cam.stdin.flush(); first = threading.Timer(30, cam.kill); first.start(); is_on = cam.stdout.readline().strip() == "on"; first.cancel()
+                self.step(id, sid, "sign"); cam.stdin.write("begin\n"); cam.stdin.flush(); first = threading.Timer(30, cam.kill); first.start(); is_on = cam.stdout.readline().strip() == "on"; first.cancel()
                 if not is_on: raise OSError
                 if turn != self.turn: why = self.why(); raise OSError  # turned off while it was starting
             except (OSError, ValueError):
@@ -128,8 +137,10 @@ class Camera:
         """Why it came or went, for finding faults. Never what was seen."""
         from phone import note
         note(self.kind["name"].lower() + ": " + words)
-    def hear(self, pipe):
-        for line in pipe: self.say({"road straight": "goes straight to the phone", "road round": "goes round through the app"}.get(line.strip(), "fault: " + line.strip()[:200]))
+    def hear(self, pipe, id, sid):
+        for line in pipe:
+            if line.strip() == "step capture": self.step(id, sid, "capture"); continue
+            self.say({"road straight": "goes straight to the phone", "road round": "goes round through the app"}.get(line.strip(), "fault: " + line.strip()[:200]))
     def guard(self, o):
         """Looks after it all the time. Whatever ends one part ends all of it."""
         is_sent, self.is_hidden = True, False

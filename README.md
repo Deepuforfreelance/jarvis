@@ -37,6 +37,7 @@ Click the picture to watch the launch film (just under 2 minutes, with sound).
 
 - Keeps what you ask it to remember, and forgets it when you say so. Right-click the icon to see or change the list.
 - Keeps every conversation you have with it, and remembers them, also after a restart. Say "show our chats" to read them, search them, go on with one or delete it, on the laptop or the phone. Say "new chat" to start fresh.
+- Has a Memory page on your phone. See what it knows about you, add to it, change it or delete it. Your laptop knows the change at once.
 - Reads your earlier Claude chats when they help, if you allow it.
 - Knows the plans and notes you wrote, in the folders you choose: Word, Excel, PowerPoint, text and web pages. Papers about banks, loans, identity and passwords are skipped.
 - Everything it remembers is kept in files on your laptop. What fits a request goes to Claude with it. Passwords are left out.
@@ -50,6 +51,7 @@ Click the picture to watch the launch film (just under 2 minutes, with sound).
 **It comes with you**
 
 - Has its own app on your phone, with its own icon and suggested chats.
+- Shows each real step while your phone connects to the laptop screen or waits for a screenshot, with the time left. If a step fails, it says which one and why.
 - Takes tasks from anywhere, and can be woken or put to rest from the phone.
 - Minimise the work and do something else: a small bar follows it, and one tap goes back.
 - Keeps your earlier requests, each with a "Do it again" button.
@@ -142,6 +144,7 @@ python laptop/voice/test_second.py
 python laptop/voice/test_ears.py
 python laptop/voice/test_setup.py
 python laptop/voice/test_talks.py
+python laptop/voice/test_memory.py
 python laptop/voice/test_clean.py
 ```
 

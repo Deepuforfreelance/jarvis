@@ -16,3 +16,4 @@ A dark studio, one solid lamp, one black island at the top. These rules follow A
 12. The island is one black shape joined to the top edge, with no gap. What Jarvis hears, does and says is inside it. It grows and shrinks smoothly in 0.56 s. It never folds, and no second box comes out of it.
 13. The light is solid and still: one lamp from the top centre, a little grain, no rays. It warms when Jarvis works or asks. The circle glows softly when it hears.
 14. A drawing is one raised card: a quiet title, at most one big number, and only the thing that matters is lit. Five colours at most: #3987E5, #D98A1F, #1FA97A, #9B78E8, #D9608C. Every part has its name and its number in words, so colour is never alone.
+15. Waiting is shown as real steps: what is done, what happens now, and what comes next. The bar moves only when a step has ended or a counted part has arrived. A failed step turns red, says why, and has one button: Try again.

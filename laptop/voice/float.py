@@ -1065,9 +1065,10 @@ class Nova:
         import hands
         if orders.SEND_IT.match(words) and self.put_at > self.typing_at and time.time() - self.put_at < 900: return self.enter()
         if orders.ONLY_SHOT.match(words):
-            try: return self.send_shot(hands.photo())
-            except hands.No as why: return str(why)
-            except Exception: return "I could not take the picture. Please ask again."
+            step = self.phone.step if hasattr(self, "phone") else lambda at, **more: None
+            try: return self.send_shot(hands.photo(step))
+            except hands.No as why: step("", bad=1); return str(why)
+            except Exception: step("", bad=1); return "I could not take the picture. Please ask again."
         m = MIC.match(words)
         if m: is_on = (m[1] or m[2] or m[3]).lower() == "on"; self.mic(is_on, "their words"); return "My microphone is on." if is_on else "My microphone is off. You can still write to me, or ask me from your phone."
         if getattr(self, "news", None) and (JOBS.match(words) or MISSED.match(words)):
@@ -1123,7 +1124,7 @@ class Nova:
     def send_shot(self, picture):
         try: return self.phone.send_shot(picture) or ("Here is your screen." if self.is_far else "The picture is in your phone app, under Jarvis.")
         except AttributeError: return "The phone app is not connected."
-        except (OSError, ValueError): return "The picture did not reach your phone. Is the internet working?"
+        except (OSError, ValueError): self.phone.step("", bad=1); return "The picture did not reach your phone. Is the internet working?"
     def do_far(self, words):
         """A request from the person's phone. Gives back the answer, or None if it was stopped."""
         self.is_far, self.far_said = True, None
@@ -1239,6 +1240,7 @@ class Nova:
             u.PostMessageW(self.hwnd, 0x8001, 0, 0)
             return
         if "at" in m: self.glow, self.glow_at = m["at"], time.time(); return u.PostMessageW(self.hwnd, 0x8002, 0, 0)
+        if "pic" in m: return self.phone.step(str(m["pic"])[:8]) if self.is_far and orders.SHOT.search(self.spoken) else None  # a picture for the phone is on its way
         if "plan" in m:
             self.plan, self.plan_now = m["plan"], m["now"]
             if m.get("request"): self.task = m["request"]  # as it was understood, with misheard words put right

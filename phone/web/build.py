@@ -9,7 +9,7 @@ if mode == 'live':
     role = 'anon' if k.startswith('sb_publishable_') else json.loads(base64.urlsafe_b64decode(k.split('.')[1] + '==')).get('role'); assert role == 'anon', 'That is a secret key. Use the public one.'
     if (W / 'push.json').exists(): cfg['push'] = json.loads((W / 'push.json').read_text(encoding='utf8'))['pub']; (D / 'api').mkdir(); shutil.copy2(W / 'api/push.js', D / 'api/push.js')
     if link: (D / '.vercel').mkdir(); (D / '.vercel/project.json').write_bytes(link)  # so that the next upload goes to the same place
-for n in ('index.html', 'parse.js', 'size.js', 'cloud.js', 'shell.js', 'launch.js', 'jarvis-cam.js', 'jarvis-day.js', 'jarvis.js', 'style.css', 'web.css', 'icon-180.png', 'icon-512.png'): shutil.copy2(W / n, D / n)
+for n in ('index.html', 'parse.js', 'size.js', 'cloud.js', 'shell.js', 'launch.js', 'jarvis-steps.js', 'jarvis-cam.js', 'jarvis-day.js', 'jarvis.js', 'style.css', 'web.css', 'icon-180.png', 'icon-512.png'): shutil.copy2(W / n, D / n)
 for f in (W / 'fonts').glob('*.woff2'): shutil.copy2(f, D / 'fonts' / f.name)
 (D / 'config.js').write_text('window.PHONE_CLOUD = ' + json.dumps({**cfg, 'only': 'jarvis'}) + ';\n', encoding='utf8')
 (D / 'manifest.webmanifest').write_text(json.dumps({'id': '/', 'name': 'Jarvis', 'short_name': 'Jarvis', 'start_url': '/', 'scope': '/', 'display': 'standalone', 'background_color': '#070b0f', 'theme_color': '#000000', 'icons': [{'src': 'icon-512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'any'}, {'src': 'icon-512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable'}, {'src': 'icon-180.png', 'sizes': '180x180', 'type': 'image/png'}]}), encoding='utf8')

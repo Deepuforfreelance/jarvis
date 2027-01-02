@@ -1,7 +1,7 @@
 """Lets the person ask Jarvis from their own phone app. This computer opens no door: every few seconds it asks the app's private database
 whether its owner, signed in on their phone, sent something. Only that sign-in can write there; the key kept here can read those requests and answer them.
 Nothing runs without ~/.claude/nova-voice/phone.json: {"dir": the app's folder, with web/config.json and private/feed-key.txt, "push": the address that passes alerts on}. phone/setup.mjs writes it."""
-import alerts, friend, talks, json, os, re, threading, time, urllib.error, urllib.request
+import alerts, friend, memory, talks, json, os, re, threading, time, urllib.error, urllib.request
 
 HOME = os.environ.get("NOVA_HOME") or os.path.expanduser("~/.claude/nova-voice")
 FILE = os.environ.get("NOVA_PHONE") or os.path.join(HOME, "phone.json")
@@ -20,7 +20,8 @@ class Phone:
     def __init__(self, nova, is_locked, one_job=None):
         self.nova, self.is_locked, self.last, self.task = nova, is_locked, [], ""
         self.id, self.ctx, self.told, self.done, self.gone, self.ended = None, "", "", None, 0, {}
-        self.shot = self.soon = 0; self.waits = {}  # requests from the phone that wait until the work before them is done
+        self.shot = self.soon = 0; self.prog, self.prog_at, self.is_telling, self.tell_lock = None, 0.0, False, threading.Lock()  # where a picture for the phone is
+        self.waits = {}  # requests from the phone that wait until the work before them is done
         try:
             with open(FILE, encoding="utf8") as f: self.where = json.load(f)
         except (OSError, ValueError): return
@@ -28,11 +29,17 @@ class Phone:
         self.camera = camera.Camera(nova, self.where, self.reply, is_locked, one_job); self.cam_seen = {}
         self.screen = camera.Camera(nova, self.where, self.reply, is_locked, one_job, camera.SCREEN)
         threading.Thread(target=self.run, daemon=True).start()
-    def call(self, name, **body):
+    def call(self, name, on=None, **body):
+        """on: hears how many signs are on their way, and of how many."""
         d = self.where["dir"]
         with open(os.path.join(d, "web", "config.json"), encoding="utf8") as f: c = json.load(f)
         with open(os.path.join(d, "private", "feed-key.txt"), encoding="utf8") as f: body["k"] = f.read().strip()
         q = urllib.request.Request((self.where.get("url") or c["url"]) + "/rest/v1/rpc/" + name, data=json.dumps(body).encode(), headers={"apikey": c["key"], "Content-Type": "application/json"})
+        if on:
+            whole = q.data; q.add_header("Content-Length", str(len(whole)))
+            def parts():
+                for i in range(0, len(whole), 16384): yield whole[i:i + 16384]; on(min(i + 16384, len(whole)), len(whole))
+            q.data = parts()
         with urllib.request.urlopen(q, timeout=15) as r: return json.load(r)
     def reply(self, id, st, **what):
         now = int(time.time() * 1000)
@@ -62,6 +69,7 @@ class Phone:
                 if self.cam_seen.get(id) != x.get("ctx"): self.cam_seen[id] = x.get("ctx"); (self.screen if "screen" in id else self.camera).ask(id, c, (x.get("sentAt") or 0) / 1000)
                 continue
             if "talks" in c: self.chats(id, c, (x.get("sentAt") or 0) / 1000); continue
+            if "mem" in c: self.memory(id, c, (x.get("sentAt") or 0) / 1000); continue
             if c.get("mode"): self.mode(id, c, (x.get("sentAt") or 0) / 1000); continue
             age = time.time() - (x.get("sentAt") or 0) / 1000
             words = " ".join((x.get("title") or "").split())[:1000]
@@ -78,7 +86,7 @@ class Phone:
                 else: self.reply(id, "done", say="Five things are waiting already. Send this again when one is done.")
             elif words:
                 self.waits.pop(id, None)
-                self.last, self.task, self.shot = [], "", 0; self.id, self.ctx, self.told, self.done, self.gone = id, "", "", None, 0
+                self.last, self.task, self.shot, self.prog = [], "", 0, None; self.id, self.ctx, self.told, self.done, self.gone = id, "", "", None, 0
                 self.reply(id, "work", steps=[]); threading.Thread(target=self.do, args=(id, words), daemon=True).start()
         if not self.id: return
         if self.id in asked:
@@ -96,15 +104,35 @@ class Phone:
                 if self.done is None: n.stop()
                 self.id = None; return
         if self.done is not None:
-            self.ended[self.id] = {"steps": self.last, "task": self.task, "say": self.done[:1800], **({"shot": self.shot} if self.shot else {})}
+            self.ended[self.id] = {"steps": self.last, "task": self.task, "say": self.done[:1800], **({"shot": self.shot} if self.shot else {}), **({"prog": self.prog} if self.prog and (self.shot or self.prog.get("bad")) else {})}
             size = lambda **more: len(json.dumps(json.dumps({**self.ended[self.id], **more}, ensure_ascii=False), ensure_ascii=False))
             while size() > 3700: self.ended[self.id]["say"] = self.ended[self.id]["say"][:-100]
             pic = getattr(n, "pic", None)  # the drawing of this answer; the database takes 4000 signs in all
             if pic and self.done in (pic[0], friend.sir(pic[0])) and size(pic=pic[1]) < 3700: self.ended[self.id]["pic"] = pic[1]
             self.reply(self.id, "done", **self.ended[self.id]); self.id = None; return
-        a = n.asking; self.last, self.task = self.steps() or self.last, n.task[:160] or self.task
-        what = {"steps": self.last, "task": self.task, **({"ask": {"q": self.name(a), "t": a["question"], "d": a["detail"]}} if a else {})}
-        if json.dumps(what) != self.told: self.reply(self.id, "work", **what); self.told = json.dumps(what)
+        self.tell()
+    def tell(self):
+        """What the work is at now, if that is new."""
+        with self.tell_lock:
+            n = self.nova; a = n.asking; self.last, self.task = self.steps() or self.last, n.task[:160] or self.task
+            what = {"steps": self.last, "task": self.task, **({"ask": {"q": self.name(a), "t": a["question"], "d": a["detail"]}} if a else {}), **({"prog": self.prog} if self.prog else {})}
+            if self.id and self.done is None and json.dumps(what) != self.told: self.reply(self.id, "work", **what); self.told = json.dumps(what)
+    def step(self, at, **more):
+        """How far a picture for the phone really is: capture, pack, send, sent. bad: it failed there. t: what each stage took, in seconds; b: its size; n: how much of it is on its way.
+        The phone is told beside the work, so that it costs the picture no time."""
+        if not self.id: return  # asked for at the laptop: no phone is waiting
+        now, p = time.time(), self.prog or {"at": "", "t": {}}; at = at or p["at"]; t = dict(p["t"])
+        if at != p["at"]:
+            if p["at"]: t[p["at"]] = round(now - self.prog_at, 2)
+            self.prog_at = now
+        self.prog = {**p, "at": at, "t": t, **more}
+        if not self.is_telling: self.is_telling = True; threading.Thread(target=self.tell_steps, daemon=True).start()
+    def tell_steps(self):
+        try:
+            was = None
+            while was is not self.prog and self.id and self.done is None: was = self.prog; self.tell()
+        except (OSError, ValueError): pass  # no internet for a moment: the next look says it
+        finally: self.is_telling = False
     def mode(self, id, c, sent):
         """The phone's buttons, and the question how it is now. Buttons tapped one after the other come together in "all"; "n" goes back, so the phone knows which question was answered."""
         self.soon = time.time() + 25  # the page is open: look every second
@@ -135,6 +163,13 @@ class Phone:
         got = talks.serve(m, 3300)
         if talks.current() != was: self.nova.renew_all()
         note(f"our chats: {m.get('do')}"); self.reply(id, "done", **({"n": c["n"]} if isinstance(c.get("n"), int) else {}), **got)
+    def memory(self, id, c, sent):
+        """The Memory page: what is remembered, and the person's own changes to it. A late tap changes nothing. What is in it is never noted here."""
+        self.soon = time.time() + 40; m = c["mem"] if isinstance(c["mem"], dict) else {}; is_late = m.get("do") != "list" and time.time() - sent > FRESH
+        before = (memory.rows(), friend.call()); got = memory.serve({"do": "list"} if is_late else m)
+        if is_late: got["why"] = "Your laptop was away for too long, so nothing was changed. Try again."
+        if (memory.rows(), friend.call()) != before: note(f"memory changed from the phone: {m.get('do')}"); self.nova.renew_all()  # a fresh brain that knows it
+        self.reply(id, "done", **({"n": c["n"]} if isinstance(c.get("n"), int) else {}), **got)
     def alerts(self, id, c):
         """The phone asks to be told when a long job is done, or not any more. A first alert shows that it works."""
         is_off = bool(c.get("off")); is_kept = alerts.keep(c["sub"], is_off); has_come = False
@@ -145,7 +180,10 @@ class Phone:
     def send_shot(self, picture):
         """A picture of the screen, into the person's own app. There is one record, so a new picture takes the place of the old one."""
         if not getattr(self, "where", None): return "The phone app is not connected."
-        at = int(time.time() * 1000); self.call("phone_feed", docs=[{"col": "lists/know", "id": "jarvisshot", "data": {"at": at, "img": picture}}])
+        at = int(time.time() * 1000); size = len(picture)
+        if picture: self.step("send", b=size, n=0)
+        self.call("phone_feed", on=(lambda n, all: self.step("send", n=min(n, size))) if picture and self.id else None, docs=[{"col": "lists/know", "id": "jarvisshot", "data": {"at": at, "img": picture}}])
+        if picture: self.step("sent")
         self.shot = at; self.keep_shot(at if picture else 0); note("picture of the screen sent to the phone" if picture else "old picture taken away"); return ""
     def keep_shot(self, at):
         try:

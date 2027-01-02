@@ -37,6 +37,7 @@ async function offer(n) {
 // The first picture is sharp at once, not after some seconds.
 const quick = sdp => sdp.replace(/a=rtpmap:(\d+) (VP9|H264|VP8)\/90000\r\n/g, (l, n) => new RegExp('a=fmtp:' + n + ' ').test(sdp) ? l : l + `a=fmtp:${n} x-google-start-bitrate=3500\r\n`).replace(/a=fmtp:(\d+) (?!apt|x-google)([^\r]*)/g, '$&;x-google-start-bitrate=3500');
 async function hear(m) {
+  if (m.hi && !track) tell({ n:m.hi, wait:1 }); // the phone knows at once that the channel is open
   await isReady;
   if (m.hi) { round(!!m.round); if (m.hi !== turn || !pc) await offer(m.hi); return tell({ n:m.hi, hid:isHid, size:[track.getSettings().width, track.getSettings().height] }); }
   if (m.key) { needKey = true; return again(); }
@@ -70,6 +71,6 @@ async function round(on) {
 setInterval(() => { if (coder && last && !isHid && performance.now() - sentAt > 250 && performance.now() - sentAt < 900) again(); }, 200);
 setInterval(() => tell({ n:turn, hid:isHid, ok:1 }), 2000);
 window.hide = on => { isHid = on; if (track) track.enabled = !on; if (on) { last?.close(); last = null; } else needKey = true; tell({ n:turn, hid:on, ok:1 }); };
-connect(); stream = await take(); track = stream.getVideoTracks()[0]; track.contentHint = a.screen ? 'detail' : 'motion'; track.enabled = !isHid; track.onended = () => report('ended'); ready();
+connect(); stream = await take(); track = stream.getVideoTracks()[0]; track.contentHint = a.screen ? 'detail' : 'motion'; track.enabled = !isHid; track.onended = () => report('ended'); ready(); report('step capture');
 await isIn; await tell({ up:1, n:turn }); return 'on';
 }

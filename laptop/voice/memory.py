@@ -2,7 +2,7 @@
 Both stay on this computer. Secrets are left out, and nothing private such as debts or a diary is kept."""
 import json, os, re, sys, threading, time
 from mine import HOME
-import allow, second, talks
+import allow, friend, second, talks
 
 PORT = os.environ.get("NOVA_PORT", "47613"); END = "" if PORT == "47613" else "-" + PORT
 FACTS, JOURNAL = os.path.join(HOME, f"facts{END}.txt"), os.path.join(HOME, f"journal{END}.jsonl")
@@ -34,6 +34,56 @@ def forget(words):
         if not gone: return "There is no memory like that. I remember: " + ("; ".join(old[-12:]) or "nothing yet")
         if len(gone) > 1: return "More than one fits. Ask which one, then use its own words: " + " / ".join(gone[:8])
         write([x for x in old if x not in gone]); return "Forgotten: " + gone[0]
+# ---- The Memory page of the phone: f are the facts, w is how the person likes things (my-way.txt), and the name they are called by.
+def _lines(path):
+    try:
+        with open(path, encoding="utf8", errors="ignore") as f: return [x.rstrip("\n") for x in f]
+    except OSError: return []
+def _replace(path, rows):
+    with open(path + ".new", "w", encoding="utf8") as f: f.write("\n".join(rows) + "\n")
+    os.replace(path + ".new", path)
+def rows(): return [["f", x] for x in facts()] + [["w", x] for x in second.way().split("\n") if x]
+def change(do, k, old, new):
+    """Adds, changes or takes out one line, exactly the one that was meant. Gives back why not, or nothing when it is done."""
+    path = FACTS if k == "f" else second.WAY
+    if do != "drop":
+        was, new = new, second.clean(new, 600)
+        if len(new) < 3: return "Write a few words first."
+        if "(left out)" in new or second.PRIVATE.search(was): return "That is private. Jarvis does not keep passwords, email addresses, phone numbers, debts or diary notes."
+    with lock:
+        second.way(); all_ = _lines(path) or ([HEAD.strip()] if k == "f" else []); said = [x.strip() for x in all_]; is_line = lambda x: x and not x.startswith("#")
+        at = next((i for i, x in enumerate(said) if is_line(x) and (x == old or len(old) == 600 and x.startswith(old))), -1) if old else -1; twin = next((i for i, x in enumerate(said) if do != "drop" and is_line(x) and x.lower() == new.lower() and i != at), -1)
+        if do == "drop":
+            if at < 0: return ""  # gone already
+            all_.pop(at)
+        elif do == "set":
+            if at < 0: return "" if twin >= 0 else "This one was changed on your laptop meanwhile. Here is how it is now."
+            all_[at] = new
+            if twin >= 0: all_.pop(twin)
+        elif twin >= 0: return ""
+        elif sum(map(is_line, said)) >= (200 if k == "f" else 60) or k == "w" and sum(map(len, said)) > 5500: return "The memory is full. Delete something first."
+        else: all_.append(new)
+        _replace(path, all_)
+    return ""
+def call_me(name):
+    """An empty name: none is used."""
+    name = " ".join(re.sub(r"[#<>\n]", " ", name).split())[:24]; _replace(friend.FILE, [x for x in _lines(friend.FILE) if x.startswith("#")] + ([name] if name else []))
+def serve(m, most=3300):
+    """do: list, add, set, drop, name. k: f or w; old: the line that is meant; x: the new words; from: where the list goes on, because one answer holds only so much."""
+    do, text = str(m.get("do")), lambda n: m[n].strip() if isinstance(m.get(n), str) else ""
+    if allow.is_paused(): return {"rows": [], "shut": 1}
+    out = {}
+    if do == "name": call_me(text("x"))
+    elif do in ("add", "set", "drop") and m.get("k") in ("f", "w"):
+        why = change(do, m["k"], text("old"), text("x"))
+        if why: out["why"] = why
+    at = m.get("from") if do == "list" and isinstance(m.get("from"), int) and m["from"] > 0 else 0; all_ = rows()
+    out.update(name=friend.call(), all=len(all_), at=at, rows=[]); size = lambda: len(json.dumps(json.dumps(out, ensure_ascii=False), ensure_ascii=False))
+    for r in all_[at:]:
+        out["rows"].append([r[0], r[1][:600]])
+        if size() > most and len(out["rows"]) > 1: out["rows"].pop(); break
+    if at + len(out["rows"]) < len(all_): out["next"] = at + len(out["rows"])
+    return out
 def log(asked, said, seconds=0, is_done=True):
     """One task, after it is over."""
     talks.keep(asked, said, is_done)
