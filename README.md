@@ -51,7 +51,7 @@ Click the picture to watch the launch film (just under 2 minutes, with sound).
 **It comes with you**
 
 - Has its own app on your phone, with its own icon and suggested chats.
-- Shows each real step while your phone connects to the laptop screen or waits for a screenshot, with the time left. If a step fails, it says which one and why.
+- Shows each real step while your phone connects to the laptop screen or camera, or waits for a screenshot, with the time left. If a step fails, it says which one and why.
 - Takes tasks from anywhere, and can be woken or put to rest from the phone.
 - Minimise the work and do something else: a small bar follows it, and one tap goes back.
 - Keeps your earlier requests, each with a "Do it again" button.
@@ -97,7 +97,9 @@ Open PowerShell in the folder where you downloaded this, then run:
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-Add `-StartWithWindows` if you want Jarvis to be ready each time you sign in. Jarvis then starts, and its settings page opens:
+Add `-StartWithWindows` if you want Jarvis to be ready each time you turn on or restart the laptop and sign in. To stop that later, run `Unregister-ScheduledTask Jarvis` in PowerShell and delete the `Jarvis` shortcut from the Startup folder.
+
+After the install, Jarvis starts and its settings page opens:
 
 1. Sign in with your Claude account.
 2. Choose your name, a voice, what Jarvis may read and how much it asks. Allow the microphone.

@@ -8,7 +8,7 @@ const kept = async (mode, f) => { const d = await db(); return new Promise((ok, 
 let loading = null; const load = () => loading = loading || (async () => { try { pair = await kept('readonly', k => k.get('pair')) || null; } catch {} isRead = true; })();
 /* K: what it is. box: its place on the page; a: what its buttons are called; before: goes into what this phone signs, so that a request for one never opens the other. */
 const make = K => {
-const $ = s => document.querySelector(s); const STEPS = K.big && window.JARVIS_STEPS; let go = null; /* go: the steps of the connecting that goes on, or that failed */ let C, one, ID, st = 'off', why = '', code = '', me = null, ws = null, beatT = 0, sid = '', key = null, seenAt = 0, gen = 0, isHid = false, isBig = false;
+const $ = s => document.querySelector(s); const STEPS = window.JARVIS_STEPS; let go = null; /* go: the steps of the connecting that goes on, or that failed */ let C, one, ID, st = 'off', why = '', code = '', me = null, ws = null, beatT = 0, sid = '', key = null, seenAt = 0, gen = 0, isHid = false, isBig = false;
 const sign = async t => new Uint8Array(await S.sign('HMAC', pair.root, enc(t)));
 const rec = () => C.items.get(ID), says = () => { try { return JSON.parse(rec()?.reply || '') || {}; } catch { return {}; } };
 const put = c => C.save({ k:'ask', jv:1, id:ID, title:K.title, ctx:JSON.stringify({ jarvis:1, ...c }), st:'sent', sentAt:Date.now(), reply:'' });
@@ -28,8 +28,8 @@ async function doPair() {
 }
 const isOff = r => ['off', 'no', 'new'].includes(r.cam), isCam = () => st === 'on' || st === 'starting', isHere = () => !document.hidden && location.hash === '#jarvis';
 // What the laptop says about its start. Each of these is a thing that has happened there.
-const begin = () => { go = STEPS ? STEPS.run('screen') : null; go?.say('reach', navigator.onLine === false ? 'This phone is offline' : 'Request sent. Waiting for the laptop to pick it up'); };
-function heardOf(r) { if (!go || !r.cam || isOff(r)) return; go.done('reach', 'The laptop answered'); if (r.at === 'sign') go.say('capture', 'Red sign is up. Asking Windows for the screen', .6); else if (r.at === 'capture' || r.cam === 'on') go.done('capture', 'Running'); else go.say('capture', 'Starting a hidden browser on the laptop', r.sid ? .1 : 0); }
+const begin = () => { go = STEPS ? STEPS.run(K.big ? 'screen' : 'cam') : null; go?.say('reach', navigator.onLine === false ? 'This phone is offline' : 'Request sent. Waiting for the laptop to pick it up'); };
+function heardOf(r) { if (!go || !r.cam || isOff(r)) return; go.done('reach', 'The laptop answered'); if (r.at === 'sign') go.say('capture', K.big ? 'Red sign is up. Asking Windows for the screen' : 'Red sign is up. Turning the camera on', .6); else if (r.at === 'capture' || r.cam === 'on') go.done('capture', 'Running'); else go.say('capture', 'Starting a hidden browser on the laptop', r.sid ? .1 : 0); }
 async function look() { if (!pair) return; gen++; begin(); show('starting'); await ask('on'); const r = await answer(r => r.sid || isOff(r), 35); if (r?.late) return stop(r.why); if (r) r.sid ? join(r.sid) : lost(r); }
 // The camera is on already, and this phone looks again: after another app, another page, or a new start.
 async function rejoin(w = '') { const g = ++gen; isAway = false; begin(); if (w) go?.say('reach', w); show('starting', w); await ask('beat'); const r = await answer(r => r.sid || isOff(r), 20); if (g !== gen || !r) return; if (r.late) return rejoin('Your laptop is not answering. Trying again…'); r.sid ? join(r.sid) : lost(r); }

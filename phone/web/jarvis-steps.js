@@ -1,8 +1,9 @@
-/* What is happening right now, for things that take a moment: connecting to the live screen, and sending a screenshot.
+/* What is happening right now, for things that take a moment: connecting to the live screen or the camera, and sending a screenshot.
    The bar moves only when a step has really ended, or when a counted part of it has arrived. The time left is worked out from how long the same steps took on this phone before. */
 (() => {
 const KINDS = {
   screen:[['reach', 'Reaching your laptop', 2.5], ['capture', 'Starting the screen capture', 3.5], ['lock', 'Opening a locked channel', .8], ['road', 'Finding the path to this phone', 1.2], ['pic', 'Receiving the first picture', .6]],
+  cam:[['reach', 'Reaching your laptop', 2.5], ['capture', 'Starting the camera', 3.5], ['lock', 'Opening a locked channel', .8], ['road', 'Finding the path to this phone', 1.2], ['pic', 'Receiving the first picture', .6]],
   shot:[['reach', 'Reaching your laptop', 2.5], ['capture', 'Capturing the screen', .4], ['pack', 'Compressing the picture', .5], ['send', 'Sending the picture', 1.5], ['get', 'Receiving it on this phone', 1]] };
 const MARK = { done:'<path d="m5 12.500 4.500 4.500L19 7.500"/>', bad:'<path d="M7 7l10 10M17 7 7 17"/>' }, KEY = 'jarvis-times', now = () => performance.now() / 1000;
 const past = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };

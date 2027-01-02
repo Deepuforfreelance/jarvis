@@ -15,5 +15,7 @@ Write-Host 'Getting the voice (edge-tts)...'; & $py -m pip install --quiet --dis
 Copy-Item (Join-Path $from '*') $to -Recurse -Force; Copy-Item (Join-Path $from 'voice\jarvis.ico') $own -Force
 $shell = New-Object -ComObject WScript.Shell; $places = @($own); if ($StartWithWindows) { $places += [Environment]::GetFolderPath('Startup') }
 foreach ($p in $places) { $s = $shell.CreateShortcut((Join-Path $p 'Jarvis.lnk')); $s.TargetPath = Join-Path $own 'venv\Scripts\pythonw.exe'; $s.Arguments = '"' + (Join-Path $to 'voice\float.py') + '"'; $s.WorkingDirectory = $own; $s.IconLocation = (Join-Path $own 'jarvis.ico') + ',0'; $s.Save() }
+# The shortcut alone waits for all other programs to open first. This starts Jarvis at once; if Windows does not allow it, the shortcut still works.
+if ($StartWithWindows) { try { & (Join-Path $to 'voice\autostart.ps1') -Python (Join-Path $own 'venv\Scripts\pythonw.exe') -Voice (Join-Path $to 'voice\float.py') -Folder $own } catch { Write-Host 'Jarvis starts a little after you sign in.' } }
 Write-Host "Ready. Jarvis starts now and opens its settings page, where you sign in and choose what it may read. Next time open $own\Jarvis.lnk."
 Start-Process (Join-Path $own 'Jarvis.lnk')
